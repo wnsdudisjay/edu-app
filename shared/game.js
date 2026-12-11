@@ -3,7 +3,7 @@
    How to plug it into another app: see GAME_README.md. Keep this file identical in every app that uses it. */
 (function () {
 'use strict';
-const VERSION = '2026-12-11';
+const VERSION = '2026-12-11b';
 let H = null, tick = null, root = null;
 const St = () => H.state();
 const $ = s => document.querySelector(s);
@@ -76,7 +76,9 @@ function win() {
   const b = St().biz, k = dk();
   if (b.win && b.win.d === k) return b.win;
   if (!canPlay()) return null;
-  const now = Date.now(); return b.win = { d: k, s: now, t: now, vr: 0, vq: 0 };
+  // no window yet today (e.g. study finished before this version): count game time already used today
+  const now = Date.now(), used = Math.min(St().gameMin * 60, H.played() || 0) * 1000;
+  return b.win = { d: k, s: now - used, t: now, vr: 0, vq: 0 };
 }
 const winEnd = w => w.s + St().gameMin * 60000;
 const winLeft = () => { const w = St().biz.win; return w && w.d === dk() ? Math.max(0, Math.ceil((winEnd(w) - Date.now()) / 1000)) : 0; };

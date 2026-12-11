@@ -796,7 +796,7 @@ function renderAdmin() {
   <div class="card"><h3>틀린 이유 (최근 14일)</h3>${Object.keys(ERR).map(k => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${ERR[k]}</span><b>${errs[k] || 0}</b></div>`).join('')}<div class="row" style="justify-content:space-between;padding:4px 0"><span>묻는 것 확인에서 다시 읽음</span><b>${errs.askMiss || 0}</b></div></div></div>
   <div class="stack"><div class="card"><h3>약한 단원 3개</h3><ol>${weak.map(s => `<li>${esc(s.name)} <span class="badge lv${sk(s.id).lv}">${LV[sk(s.id).lv]}</span></li>`).join('')}</ol><p class="small mute">이번 주 집중: ${weekFocus().map(id => esc(SKM[id].name)).join(', ')}</p></div>
   <div class="card"><h3>단원별 수준 조정</h3><div class="scroll"><table><thead><tr><th>단원</th><th>숙련도</th><th>난이도</th></tr></thead><tbody>${SK.map(s => `<tr><td class="small">${esc(s.name)}</td><td><select data-alv="${s.id}" style="min-height:40px;font-size:15px">${LV.map((l, i) => `<option value="${i}" ${sk(s.id).lv === i ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><select data-ad="${s.id}" style="min-height:40px;font-size:15px">${[1, 2, 3, 4].map(i => `<option ${sk(s.id).d === i ? 'selected' : ''}>${i}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></div>
-  <div class="card stack"><h3>설정</h3><label>게임 시간 (분)<select id="ag">${[5, 6, 7, 8, 9, 10].map(m => `<option ${S.gameMin === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label>학습자 암호 바꾸기<input type="password" id="apw" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>관리자 PIN 바꾸기<input type="password" id="aad" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>코인 조정 (+/−)<input type="text" id="acoin" inputmode="numeric" placeholder="예: 20 또는 -10"></label><button class="btn" data-act="asave">설정 저장</button></div>
+  <div class="card stack"><h3>설정</h3><label>게임 시간 (분)<select id="ag">${[5, 6, 7, 8, 9, 10].map(m => `<option ${S.gameMin === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label>학습자 암호 바꾸기<input type="password" id="apw" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>관리자 PIN 바꾸기<input type="password" id="aad" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>코인 조정 (+/−)<input type="text" id="acoin" inputmode="numeric" placeholder="예: 20 또는 -10"></label><label>가게 돈 조정 (+/−) <span class="small mute">지금 ${PizzaGame.money(S.biz.money)}</span><input type="text" id="amoney" inputmode="numeric" placeholder="예: 5000 또는 -1000"></label><button class="btn" data-act="asave">설정 저장</button></div>
   ${PizzaGame.adminCard()}
   ${thinkAdmin(rows)}
   ${cloudCard()}
@@ -809,7 +809,8 @@ function adminSave() {
   S.gameMin = +$('#ag').value; const pw = $('#apw').value, ad = $('#aad').value, c = parseInt($('#acoin').value, 10);
   if (pw) { if (/^\d{4}$/.test(pw)) S.pw = pw; else return toast('암호는 숫자 4자리'); }
   if (ad) { if (/^\d{4}$/.test(ad)) S.admin = ad; else return toast('PIN은 숫자 4자리'); }
-  if (c) { S.coins = Math.max(0, S.coins + c); S.coinLog.unshift({ d: dk(), n: c, why: '보호자 조정' }); }
+  if (c) { S.coins = Math.max(0, S.coins + c); S.coinLog.unshift({ id: 'c' + Date.now().toString(36) + rnd(1296).toString(36), d: dk(), n: c, why: '보호자 조정' }); }
+  const mv = parseFloat(($('#amoney')?.value || '').replace(/[,\s]/g, '')); if (mv) { S.biz.money = Math.max(0, (S.biz.money || 0) + mv); }
   save(); toast('저장했어요'); shell();
 }
 
