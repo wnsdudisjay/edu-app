@@ -1,4 +1,4 @@
-/* 피자 수학 교실 주니어: grade 2 maths + science, 20 minutes a weekday, stickers and the shared pizza game (js/game.js). */
+/* 피자 수학 교실 주니어: grade 3 maths + science (Korean 2022 curriculum), 20 minutes a weekday, stickers and the shared pizza game (js/game.js). */
 {
 const { make } = window.GEN2;
 const $ = s => document.querySelector(s);
@@ -16,12 +16,12 @@ const seed = () => 1 + rnd(2e9);
 
 /* ---------------- curriculum ---------------- */
 const AREAS = [['math', '수학'], ['sci', '과학']];
-const SK = [ // math in teaching order (2-1 then 2-2), science topics rotate one a week
-  ['m_num3', 'math', '세 자리 수', '세자리'], ['m_add', 'math', '받아올림 덧셈', '덧셈'], ['m_sub', 'math', '받아내림 뺄셈', '뺄셈'], ['m_word', 'math', '덧셈·뺄셈 이야기 문제', '이야기'],
-  ['m_shape', 'math', '여러 가지 도형', '도형'], ['m_len', 'math', '길이 재기 (cm, m)', '길이'], ['m_mul', 'math', '묶어 세기와 곱셈', '곱셈'], ['m_times', 'math', '곱셈구구', '구구단'],
-  ['m_time', 'math', '시각과 시간', '시계'], ['m_graph', 'math', '표와 그래프', '그래프'], ['m_pattern', 'math', '규칙 찾기', '규칙'], ['m_num4', 'math', '네 자리 수', '네자리'],
-  ['s_matter', 'sci', '고체와 액체', '물질'], ['s_plant', 'sci', '식물이 자라는 데 필요한 것', '식물'], ['s_animal', 'sci', '동물이 사는 곳', '동물'], ['s_life', 'sci', '한살이 (개구리, 나비)', '한살이'],
-  ['s_weather', 'sci', '날씨와 계절', '날씨'], ['s_earth', 'sci', '땅과 물', '땅과 물'], ['s_body', 'sci', '우리 몸과 감각', '우리 몸']
+const SK = [ // math in teaching order (3-1 then 3-2), science topics rotate one a week
+  ['m_as3', 'math', '덧셈과 뺄셈 (세 자리 수)', '덧뺄'], ['m_plane', 'math', '평면도형 (선분, 각, 직각)', '도형'], ['m_div', 'math', '나눗셈', '나눗'], ['m_mul21', 'math', '곱셈 (두 자리 × 한 자리)', '곱셈'],
+  ['m_lent', 'math', '길이와 시간 (mm, km, 초)', '길이'], ['m_fd', 'math', '분수와 소수', '분소'], ['m_mul3', 'math', '곱셈 (세 자리 × 한 자리, 두 자리 × 두 자리)', '곱셈2'], ['m_divr', 'math', '나눗셈 (나머지)', '나머지'],
+  ['m_circle', 'math', '원 (반지름, 지름)', '원'], ['m_frac', 'math', '분수 (가분수, 대분수)', '분수'], ['m_vw', 'math', '들이와 무게 (L, mL, kg, g)', '들이'], ['m_data', 'math', '자료의 정리 (그림그래프)', '자료'],
+  ['s_mat', 'sci', '물질의 성질', '물질'], ['s_cycle', 'sci', '동물의 한살이', '한살이'], ['s_mag', 'sci', '자석의 이용', '자석'], ['s_earth', 'sci', '지구의 모습', '지구'],
+  ['s_ani', 'sci', '동물의 생활', '동물'], ['s_land', 'sci', '지표의 변화', '지표'], ['s_state', 'sci', '물질의 상태 (고체, 액체, 기체)', '상태'], ['s_sound', 'sci', '소리의 성질', '소리']
 ].map(([id, area, name, sh]) => ({ id, area, name, sh }));
 const SKM = Object.fromEntries(SK.map(s => [s.id, s]));
 const MATH = SK.filter(s => s.area === 'math'), SCI = SK.filter(s => s.area === 'sci');
@@ -74,7 +74,8 @@ const APP = 'pizza-junior';
 const LKEY = 'pizza-junior-v1';                    // not pizza-math-v1: the upper-grade app keeps its own records
 const dbCol = id => 'data/users/' + id + '/lists/pizza-junior'; // private per person, apart from the upper-grade app's data/users/<id>
 let PREVIEW = null;
-const KEEP = ['setup', 'learner', 'pw', 'admin', 'gameMin', 'autoRead'];
+const KEEP = ['setup', 'learner', 'pw', 'admin', 'gameMin', 'autoRead', 'gift'];
+const GIFT_KEY = 'pizza-junior-gift'; // the one-time welcome gift (4 stickers + 100 coins) is also remembered outside the state, so a restore or reset never pays it twice
 const newSkill = () => ({ lv: 0, d: 1, st: 0, cs: 0, cw: 0, n: 0, c: 0, mix: 0, last: '' });
 const fresh = () => ({ v: 1, app: APP, setup: false, learner: '', pw: '', admin: '', gameMin: 7, autoRead: false, coins: 0, coinLog: [], streak: { n: 0, last: '', fr: 0, best: 0 }, shop: { name: '', theme: 0, chef: 0, own: [] }, onboard: false,
   skills: Object.fromEntries(SK.map(s => [s.id, newSkill()])), reviews: [], days: {}, week: { k: '', m: '', s: '' }, stk: {}, stkLog: [], badges: {}, biz: PizzaGame.BIZ0() });
@@ -109,8 +110,7 @@ async function boot() {
 }
 function start(data, pushLocal) {
   S = data && data.v && data.app === APP ? Object.assign(fresh(), data) : fresh();
-  for (const s of SK) sk(s.id);
-  PizzaGame.normalize();
+  cleanSkills();
   const today = dk(); for (const k of Object.keys(S.days)) if (k < today && S.days[k].tasks?.length) S.days[k].tasks = [];
   if (pushLocal) save();
   window.claude?.hot?.snapshot?.(() => S);
@@ -137,7 +137,7 @@ function mergeState(a, b) { // a = current, b = incoming; more practice leads, n
   for (const [id, x] of Object.entries(old.stk || {})) { const y = m.stk[id]; m.stk[id] = y ? { n: Math.max(x.n, y.n), sh: x.sh || y.sh } : x; }
   m.badges = Object.assign({}, old.badges, nw.badges);
   m.biz = PizzaGame.mergeBiz(old.biz, nw.biz, m.biz);
-  KEEP.forEach(k => { if (a[k] !== undefined && a.setup) m[k] = a[k]; }); m.app = APP; m.upd = Date.now();
+  KEEP.forEach(k => { if (a[k] !== undefined && a.setup) m[k] = a[k]; }); m.gift = a.gift || b.gift || m.gift; m.app = APP; m.upd = Date.now();
   return m;
 }
 
@@ -157,7 +157,7 @@ function updateSkill(id, res, ctx) {
     if (s.cw >= 2 && s.d > 1) { s.d--; s.cw = 0; }
     if (s.lv >= 3) s.lv--; if (s.lv === 0) s.lv = 1;
   } else if (s.lv === 0) s.lv = 1;
-  if (s.lv > before && s.lv >= 2) addCoins(10, `${SKM[id].name} ${LV[s.lv]}`);
+  if (s.lv > before && s.lv >= 2 && s.lv > (s.pd || 0)) { s.pd = s.lv; addCoins(10, `${SKM[id].name} ${LV[s.lv]}`); } // each level pays once, so dropping and regaining a level is not a coin loop
   if (s.lv === 4 && !S.badges[id]) { S.badges[id] = dk(); setTimeout(() => toast(`마스터 배지: ${SKM[id].name}! 스티커북에 붙었어요`), 2700); }
 }
 function weekFocus() {
@@ -197,19 +197,33 @@ function shinySticker() {
   S.stkLog.unshift({ d: dk(), id: s.id, why: 'shiny' }); return { id: s.id, sh: true, why: 'shiny' };
 }
 
+/* ---------------- one-time welcome gift ---------------- */
+const giftDone = () => { try { return !!localStorage.getItem(GIFT_KEY); } catch { return false; } };
+function markGift() { S.gift = S.gift || dk(); try { localStorage.setItem(GIFT_KEY, S.gift); } catch { } }
+function giveGift() {
+  markGift(); const got = Array.from({ length: 4 }, () => giveSticker('gift')); addCoins(100, '새 출발 선물'); save();
+  setTimeout(() => sheet(`<div class="stack" style="text-align:center"><h2>새 출발 선물!</h2><div class="row reveal" style="justify-content:center">${got.map(g => `<div class="stk">${stkSvg(STKM[g.id])}<b>${esc(STKM[g.id].n)}</b></div>`).join('')}</div><p>스티커 4장과 코인 100개를 받았어요. 3학년 공부, 신나게 시작해요!</p><button class="btn" data-close>좋아요</button></div>`), 300);
+}
+
 /* ---------------- daily plan ---------------- */
 const dueReviews = () => S.reviews.filter(r => r.due <= dk());
 const pTask = (id, ctx, sd) => ({ t: 'p', sk: id, ctx, seed: sd || seed(), d: sk(id).d });
 const sciSeeds = (id, n) => { const L = window.GEN2.SCI[id].length; return shuffle([...Array(L).keys()]).slice(0, n).map(i => i + L * (1 + rnd(100000))); };
 function buildTasks() {
   const W = weekFocus();
-  const pool = ['m_add', 'm_sub', 'm_num3', 'm_times', 'm_mul', 'm_pattern', 'm_len', 'm_time'].filter(id => id !== W.m && sk(id).lv >= 1);
-  const warmPool = pool.length >= 2 ? pool : ['m_add', 'm_sub'].filter(id => id !== W.m).concat(pool.length ? pool : ['m_num3']);
+  const pool = ['m_as3', 'm_div', 'm_mul21', 'm_lent', 'm_fd', 'm_mul3', 'm_divr', 'm_vw'].filter(id => id !== W.m && sk(id).lv >= 1);
+  const warmPool = pool.length >= 2 ? pool : ['m_as3', 'm_div', 'm_mul21'].filter(id => id !== W.m).concat(pool).slice(0, 3);
   const warm = Array.from({ length: 4 }, (_, i) => pTask(warmPool[i % warmPool.length], 'warm'));
   const focus = Array.from({ length: 6 }, () => pTask(W.m, 'focus'));
   const sci = sciSeeds(W.s, 3).map(sd => pTask(W.s, 'sci', sd));
   const rv = dueReviews().slice(0, 3).map(r => ({ t: 'rv', rid: r.id, ctx: 'rv' }));
   return [...shuffle(warm), ...focus, ...sci, ...rv];
+}
+function buildExt() { // optional extra study after the day is done, about 10 minutes; pays 20 coins once a day like the older app's extension
+  const W = weekFocus(), other = MATH.filter(s => s.id !== W.m && sk(s.id).lv >= 1).map(s => s.id), mix = other.length ? other : MATH.filter(s => s.id !== W.m).slice(0, 2).map(s => s.id);
+  const focus = Array.from({ length: 4 }, () => pTask(W.m, 'focus')), warm = Array.from({ length: 2 }, () => pTask(pick(mix), 'warm'));
+  const sci = sciSeeds(W.s, 2).map(sd => pTask(W.s, 'sci', sd));
+  return [...warm, ...focus, ...sci];
 }
 
 /* ---------------- routing ---------------- */
@@ -220,6 +234,7 @@ function route() {
   if (!S.setup) return renderSetup();
   if (!unlocked) return renderLock();
   if (!S.onboard) return renderOnboard();
+  if (!S.gift && !giftDone() && !PREVIEW) giveGift();
   const h = location.hash.slice(1); if (VIEWS.includes(h) && !SESSION) view = h;
   shell();
 }
@@ -264,7 +279,7 @@ function renderSetup() {
   <label>학습자 암호 (숫자 4자리, 앱을 열 때 입력)<input type="password" id="s-pw" inputmode="numeric" maxlength="4" autocomplete="off"></label>
   <label>보호자 PIN (숫자 4자리, 리포트와 설정용)<input type="password" id="s-ad" inputmode="numeric" maxlength="4" autocomplete="off"></label>
   <label>학습 후 게임 시간 (분)<select id="s-gm">${[5, 6, 7, 8, 9, 10].map(m => `<option ${m === 7 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-  <p class="warn">초등 2학년 수학과 과학으로 시작해요. 평일 20분: 몸풀기 → 오늘의 수학 → 오늘의 과학 → 오답 복습 → 스티커 받기. 문제는 영어, 힌트는 한국어예요.</p>
+  <p class="warn">초등 3학년 수학과 과학으로 시작해요. 평일 20분: 몸풀기 → 오늘의 수학 → 오늘의 과학 → 오답 복습 → 스티커 받기. 문제는 영어, 힌트는 한국어예요.</p>
   <p id="s-err" class="small" style="color:var(--tom)"></p><button class="btn" id="s-go">저장하고 시작</button></div>
   <div class="card stack" style="max-width:560px;margin:16px auto 0"><h3>예전 앱의 기록이 있나요?</h3><p class="small mute">예전 주니어 앱에서 "오늘 기록 보내기"나 보호자 모드 &gt; 백업 코드 복사로 받은 코드를 붙여 넣거나, 백업 파일을 고르세요. 이름, 암호, PIN, 학습 기록, 코인, 피자 가게가 모두 그대로 옮겨져요.</p>
   <textarea id="s-bk" rows="3" placeholder="백업 코드를 붙여 넣기" style="font-size:12px"></textarea><div class="row"><button class="btn g" id="s-restore">기록 가져오기</button><label class="btn alt" style="display:inline-block">백업 파일 고르기<input type="file" id="s-file" accept=".json,.txt,application/json,text/plain" hidden></label></div><p id="s-bkerr" class="small" style="color:var(--tom)"></p></div></main>`;
@@ -309,7 +324,7 @@ function renderHome() {
   const what = { warm: '빠른 계산', focus: esc(SKM[W.m].name), sci: esc(SKM[W.s].name), rv: '틀렸던 문제 다시 풀기' };
   const flow = D.done && !n ? '' : `<div class="flow">${secs.map((s, j) => `<div class="${k > s.last ? 'd' : k >= s.first ? 'c' : ''}"><b>${j + 1}</b><span><strong>${SEC[s.c]}</strong> · ${what[s.c]} · ${s.n}문제</span></div>`).join('')}<div class="${D.done ? 'd' : ''}"><b>${secs.length + 1}</b><span><strong>스티커 받기</strong>, 그다음 피자 가게 열기</span></div></div>`;
   const plan = D.done
-    ? `<h2 style="color:var(--bas)">오늘 학습 완료!</h2><p>오늘 받은 스티커</p><div class="row">${(D.got || []).map(g => `<span class="stk">${stkSvg(STKM[g.id], g.sh)}</span>`).join('')}</div><div class="row" style="margin-top:14px"><button class="btn y" data-go="shop">피자 가게 열기</button><button class="btn alt" data-free="${W.m}">더 연습하기</button>${store === 'local' ? `<button class="btn g" data-act="bksend">${S.lastBk === dk() ? '기록 다시 보내기' : '오늘 기록 보내기'}</button>` : ''}</div>`
+    ? `<h2 style="color:var(--bas)">오늘 학습 완료!</h2><p>오늘 받은 스티커</p><div class="row">${(D.got || []).map(g => `<span class="stk">${stkSvg(STKM[g.id], g.sh)}</span>`).join('')}</div><div class="row" style="margin-top:14px"><button class="btn y" data-go="shop">피자 가게 열기</button>${D.extPaid ? `<button class="btn alt" data-free="${W.m}">더 연습하기</button>` : `<button class="btn" data-act="startext">${D.xi ? '추가 공부 이어서' : '추가 공부'} (+20 코인)</button>`}${store === 'local' ? `<button class="btn g" data-act="bksend">${S.lastBk === dk() ? '기록 다시 보내기' : '오늘 기록 보내기'}</button>` : ''}</div>`
     : `<div class="row" style="justify-content:space-between"><h2>오늘의 주문서</h2><span class="badge">${k}/${n}</span></div><div class="bar" style="margin:10px 0"><i style="width:${n ? k / n * 100 : 0}%"></i></div>${flow}<div class="row" style="margin-top:14px"><button class="btn" data-act="startplan" style="min-width:160px;font-size:19px">${k ? '이어서 하기' : '시작하기'}</button><span class="small mute">약 20분</span></div>`;
   const own = STK.filter(s => S.stk[s.id]).length;
   $('#main').innerHTML = `<div class="grid2"><div class="card">${plan}</div><div class="stack">
@@ -322,12 +337,14 @@ function renderHome() {
 
 /* ---------------- sessions ---------------- */
 function startPlan() { const D = day(); if (!D.tasks.length) { D.tasks = buildTasks(); D.i = 0; } SESSION = { kind: 'plan', list: D.tasks, get i() { return D.i; }, set i(v) { D.i = v; } }; shell(); }
+function startExt() { const D = day(); if (!D.done) return; if (!D.xt?.length) { D.xt = buildExt(); D.xi = 0; } SESSION = { kind: 'ext', list: D.xt, get i() { return D.xi; }, set i(v) { D.xi = v; } }; shell(); }
 function startFree(list, kind) { SESSION = { kind, list, i: 0 }; shell(); }
 function nextTask() {
   SESSION.i++; save();
   if (SESSION.i >= SESSION.list.length) {
     const kind = SESSION.kind; SESSION = null;
     if (kind === 'plan') return completeDay();
+    if (kind === 'ext') return completeExt();
     toast('끝! 수고했어요'); go(kind === 'review' ? 'review' : 'map'); return;
   }
   shell();
@@ -337,17 +354,21 @@ function completeDay() {
   if (!D.done) {
     D.done = true; addCoins(30, '오늘 학습 완료');
     const got = [giveSticker('day')], shiny = streakOnComplete();
-    if (D.n && D.c === D.n) { got.push(giveSticker('perfect')); addCoins(5, "모두 첫 번에 맞힘"); }
+    if (D.n && D.c === D.n) got.push(giveSticker('perfect'));
     if (shiny) got.push(shiny);
     D.got = got; bookPage = STKM[got[got.length - 1].id].page;
   }
   save(); shell(); celebrate(D.got || []);
 }
+function completeExt() {
+  const D = day(); if (!D.extPaid) { D.extPaid = true; addCoins(20, '추가 공부 완료'); }
+  save(); shell(); sheet(`<div class="stack" style="text-align:center"><h2>추가 공부 완료!</h2><p>코인 20개를 받았어요. 정말 열심히 했어요!</p><div class="row" style="justify-content:center"><button class="btn y" data-go="shop">피자 가게 열기</button><button class="btn alt" data-close>닫기</button></div></div>`);
+}
 function celebrate(got) {
   const why = { day: '오늘 학습 완료', perfect: '모두 첫 번에 맞힘', shiny: '연속 학습 반짝 스티커' };
   sheet(`<div class="stack" style="text-align:center"><h2>오늘 학습 완료!</h2><div class="row reveal" style="justify-content:center">${got.map(g => `<div class="stk">${stkSvg(STKM[g.id], g.sh)}<b>${esc(STKM[g.id].n)}</b><span class="small mute">${why[g.why] || ''}</span></div>`).join('')}</div><p>스티커 ${got.length}장을 받았어요. 피자 가게도 영업을 시작했어요. ${S.gameMin}분 동안 가게를 키워요.</p>${store === 'local' ? '<p class="warn">오늘 기록을 보호자에게 보내 주세요. 버튼을 누르면 백업 코드가 복사돼요.</p><button class="btn g" data-act="bksend">오늘 기록 보내기</button>' : ''}<div class="row" style="justify-content:center"><button class="btn alt" data-go="stickers">스티커북 보기</button><button class="btn y" data-go="shop">피자 가게 열기</button></div></div>`);
 }
-let tStamp = 0; function tickTime() { const now = Date.now(); if (tStamp && SESSION?.kind === 'plan') { const dt = Math.min(120, (now - tStamp) / 1000); day().sec += dt; } tStamp = now; }
+let tStamp = 0; function tickTime() { const now = Date.now(); if (tStamp && (SESSION?.kind === 'plan' || SESSION?.kind === 'ext')) { const dt = Math.min(120, (now - tStamp) / 1000); day().sec += dt; } tStamp = now; }
 function renderSession() {
   const t = SESSION.list[SESSION.i]; tickTime();
   const prog = `<div class="prog">${SESSION.list.map((_, i) => `<i class="${i < SESSION.i ? 'd' : i === SESSION.i ? 'c' : ''}"></i>`).join('')}</div>`;
@@ -456,7 +477,15 @@ function adminSave() {
   if (c) { S.coins = Math.max(0, S.coins + c); S.coinLog.unshift({ d: dk(), n: c, why: '보호자 조정' }); }
   save(); toast('저장했어요'); shell();
 }
-const reSkills = () => { for (const x of SK) sk(x.id); PizzaGame.normalize(); };
+function cleanSkills() { // drop records of units that no longer exist (grade 2 → grade 3), so old backups still load
+  for (const x of SK) sk(x.id);
+  for (const id of Object.keys(S.skills)) if (!SKM[id]) delete S.skills[id];
+  for (const id of Object.keys(S.badges || {})) if (!SKM[id]) delete S.badges[id];
+  S.reviews = (S.reviews || []).filter(r => SKM[r.sk]);
+  for (const D of Object.values(S.days || {})) if ((D.tasks || []).some(t => t.sk && !SKM[t.sk]) || (D.xt || []).some(t => t.sk && !SKM[t.sk])) { if (!D.done) { D.tasks = []; D.i = 0; } D.xt = []; D.xi = 0; }
+  PizzaGame.normalize();
+}
+const reSkills = () => { cleanSkills(); markGift(); }; // after a restore or merge: restored records never earn the welcome gift again
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
@@ -477,6 +506,7 @@ document.addEventListener('click', e => {
     case 'admin': return openAdmin();
     case 'adminout': adminOK = false; return go('home');
     case 'startplan': return startPlan();
+    case 'startext': return startExt();
     case 'quit': SESSION = null; Q = null; save(); return shell();
     case 'say': return Q && speak(Q.p.say);
     case 'hint': return onHint();

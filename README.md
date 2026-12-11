@@ -17,7 +17,7 @@
 | 폴더 | 내용 |
 |---|---|
 | `math/` | 고학년 앱: `index.html`, `js/gen.js` 문제 생성기, `js/app.js` 학습 흐름·저장·리포트·백업, `sw.js`·`manifest.webmanifest`·`icons/` 설치와 오프라인 |
-| `minha/` | 주니어 앱 (같은 구조) |
+| `minha/` | 주니어 앱 (같은 구조, 초등 3학년 수학·과학) |
 | `shared/game.js` | 피자 가게 게임. 두 앱이 같이 써요. 앱마다 다른 점은 `PizzaGame.init` 옵션으로. `shared/GAME_README.md` 참고 |
 | `shared/cloud.js`, `shared/firebase/` | Firebase 로그인과 동기화 (Firebase SDK 13.5.0 인증 부분만 포함, Firestore는 REST로 접근) |
 | `firestore.rules` | Firestore 보안 규칙 (콘솔에 직접 붙여 넣어야 적용돼요) |
@@ -33,4 +33,5 @@
 ## 업데이트
 
 `main`에 올라가면 GitHub Pages가 1~2분 안에 다시 배포해요. 기기는 다음에 앱을 열 때 새 버전을 받아요.
-학습 기록을 모든 기기에서 한 번 지우려면 각 앱 `js/app.js`의 `RESET` 값을 바꿔요.
+학습 기록을 모든 기기에서 한 번 지우려면 `math/js/app.js`의 `RESET` 값을 바꿔요. 주니어 앱(`minha/`)에는 `RESET`이 없어요. 보호자 모드 > 학습 기록 초기화를 써요.
+앱 파일을 바꿀 때는 그 앱의 `sw.js` 캐시 이름(`CACHE`) 숫자도 올려요.
