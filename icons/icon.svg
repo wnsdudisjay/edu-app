@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="0" fill="#d23c22"/>
+<circle cx="256" cy="256" r="170" fill="#e8a84a"/>
+<circle cx="256" cy="256" r="145" fill="#ffc53d"/>
+<g stroke="#e8a84a" stroke-width="8"><line x1="256" y1="111" x2="256" y2="401"/><line x1="111" y1="256" x2="401" y2="256"/><line x1="153" y1="153" x2="359" y2="359"/><line x1="359" y1="153" x2="153" y2="359"/></g>
+<g fill="#d23c22"><circle cx="210" cy="190" r="20"/><circle cx="310" cy="215" r="20"/><circle cx="200" cy="300" r="20"/><circle cx="300" cy="320" r="20"/></g>
+<g fill="#2e7d4f"><circle cx="265" cy="170" r="10"/><circle cx="170" cy="245" r="10"/><circle cx="345" cy="285" r="10"/><circle cx="250" cy="345" r="10"/></g>
+<text x="256" y="282" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="90" fill="#fff" stroke="#22160f" stroke-width="6" paint-order="stroke">+−×÷</text>
+</svg>
