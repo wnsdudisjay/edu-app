@@ -1,9 +1,9 @@
-// Cloud sync with Firebase: email/password or Google sign-in (Firebase Auth) + one Firestore document per app.
+// Cloud sync with Firebase: email/password sign-in (Firebase Auth) + one Firestore document per app.
 // Path: users/{uid}/apps/{app}  fields: json (the whole saved state as text), upd (last change time).
 // Firestore is reached through its REST API so the page stays small; security rules limit each
-// signed-in Google account to its own users/{uid} documents.
+// signed-in account to its own users/{uid} documents.
 import { initializeApp } from './firebase/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword } from './firebase/firebase-auth.js';
+import { getAuth, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword } from './firebase/firebase-auth.js';
 
 const cfg = {
   apiKey: 'AIzaSyAAQMDHV0fCFi7KYWND3IgQ_cE4opldc0Y',
@@ -25,7 +25,6 @@ onAuthStateChanged(auth, u => { known = true; subs.forEach(cb => cb(u)); });
 window.CLOUD = {
   get user() { return auth.currentUser; },
   onUser(cb) { subs.push(cb); if (known) cb(auth.currentUser); },
-  signIn: () => signInWithPopup(auth, new GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' })),
   // Email/password: sign in, or create the account the first time. Firebase answers a wrong password and an unknown
   // email the same way (auth/invalid-credential), so try creating; "email-already-in-use" then means a wrong password.
   async signInEmail(email, pw) {

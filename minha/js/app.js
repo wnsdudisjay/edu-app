@@ -335,7 +335,7 @@ function nextTask() {
 function completeDay() {
   const D = day();
   if (!D.done) {
-    D.done = true; addCoins(30, '오늘 학습 완료');
+    D.done = true; addCoins(30, '오늘 학습 완료'); PizzaGame.studyDone();
     const got = [giveSticker('day')], shiny = streakOnComplete();
     if (D.n && D.c === D.n) { got.push(giveSticker('perfect')); addCoins(5, "모두 첫 번에 맞힘"); }
     if (shiny) got.push(shiny);

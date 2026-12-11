@@ -3,7 +3,7 @@
    How to plug it into another app: see GAME_README.md. Keep this file identical in every app that uses it. */
 (function () {
 'use strict';
-const VERSION = '2026-12-09';
+const VERSION = '2026-12-11';
 let H = null, tick = null, root = null;
 const St = () => H.state();
 const $ = s => document.querySelector(s);
@@ -66,7 +66,27 @@ const upCost = (b, k) => BZ.up[k] * phase(b.ph).cost * BZ.g ** (b.lv[k] - (k ===
 const brCost = b => BZ.bb * phase(b.ph).cost * BZ.bg ** b.br;
 const brandCost = b => Math.round(BZ.brC * BZ.brG ** b.brand);
 const canPlay = () => H.studied(dk()) || (St().biz.excPlay && St().biz.exc.includes(dk()));
-const isOpen = () => H.preview() || (canPlay() && H.played() < St().gameMin * 60);
+const isOpen = () => H.preview() || canPlay();   // after study the shop stays open all day for buying
+/* business window: once the day's study is done, the shop earns every second for gameMin minutes of real time,
+   whether or not the shop screen is open. Regulars arrive every VIPGAP seconds of business and wait in a queue
+   until the child serves them all at once. Money is credited lazily from timestamps (accrue). */
+const VIPGAP = 45, VIPS = 6;
+const cid = () => 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); // coin ledger entry id (for merging devices)
+function win() {
+  const b = St().biz, k = dk();
+  if (b.win && b.win.d === k) return b.win;
+  if (!canPlay()) return null;
+  const now = Date.now(); return b.win = { d: k, s: now, t: now, vr: 0, vq: 0 };
+}
+const winEnd = w => w.s + St().gameMin * 60000;
+const winLeft = () => { const w = St().biz.win; return w && w.d === dk() ? Math.max(0, Math.ceil((winEnd(w) - Date.now()) / 1000)) : 0; };
+function accrue() {
+  if (H.preview()) return 0; const w = win(); if (!w) return 0;
+  const sec = Math.floor((Math.min(Date.now(), winEnd(w)) - w.t) / 1000); if (sec <= 0) return 0;
+  const b = St().biz, v = bzRate(b) * sec; b.money += v; w.t += sec * 1000; w.vr += sec; w.vq += Math.floor(w.vr / VIPGAP); w.vr %= VIPGAP; return v;
+}
+function studyDone() { if (!H || H.preview()) return; const b = St().biz; if (!(b.win && b.win.d === dk())) { win(); save(); } }
+const vipBtn = () => { const q = St().biz.win?.d === dk() ? St().biz.win.vq : 0; return q > 0 && !H.preview() ? `<button id="pz-vip" class="vip pop" data-pz="vipall" style="left:12%">단골 손님 ${q}명이 기다려요! 모두 서빙하기</button>` : ''; };
 const UNITS = [[1e36, '간'], [1e32, '구'], [1e28, '양'], [1e24, '자'], [1e20, '해'], [1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']];
 const num = n => Math.floor(n).toLocaleString('en-US');
 function money(n) {
@@ -191,7 +211,7 @@ function statusCard(b) {
   const P = phase(b.ph);
   return `<div class="card stack"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><div class="small mute">${esc(P.sub)}</div><h2>${esc(P.title)}</h2></div><span class="badge" title="이사할 때마다 명성이 올라요">명성 ★${b.rep}${b.rep ? ` · 수입 +${b.rep * 25}%` : ''}</span></div>
   <div class="money">${billSvg(30)}<b id="pz-money">${money(b.money)}</b></div><div class="small">초당 <b id="pz-rate">+${rateF(bzRate(b))}</b>${P.chain ? ` · 지점 ${b.br}/5` : ''}${b.legacy ? ` · 다른 도시 가게들 초당 +${rateF(b.legacy * bzM(b))}` : ''}</div>
-  <p class="small mute" style="margin-top:6px">공부한 날마다 가게가 20분 동안 영업해서 돈이 들어와요. 게임 시간에는 1초마다 들어와요.</p></div>`;
+  <p class="small mute" style="margin-top:6px">공부를 마치면 20분치 영업 수익이 바로 들어오고, 그다음 ${St().gameMin}분 동안은 화면을 보지 않아도 1초마다 들어와요. 단골 손님은 기다렸다가 한꺼번에 서빙해요.</p></div>`;
 }
 function nextCard(b, open) {
   const P = phase(b.ph), need = P.chain && b.br < 5, perDay = bzRate(b) * (BZ.lump + St().gameMin * 60), left = Math.max(0, P.next - b.money), days = Math.ceil(left / perDay);
@@ -216,7 +236,9 @@ function decoCard() { return `<div class="card stack"><h3>가게 꾸미기</h3><
 function bizDim() { const b = St().biz; document.querySelectorAll('[data-cost]').forEach(x => x.classList.toggle('dim', b.money < +x.dataset.cost || !!x.dataset.need)); document.querySelectorAll('[data-ccost]').forEach(x => x.classList.toggle('dim', St().coins < +x.dataset.ccost)); }
 function renderShop(el) {
   if (el) root = el; if (!root) return; stop();
-  const b = St().biz, got = bizCredit(), play = H.preview() || canPlay(), left = St().gameMin * 60 - H.played(), open = H.preview() || (play && left > 0);
+  const b = St().biz, got = bizCredit(), away = accrue(), _s = away > 0 && save(), play = H.preview() || canPlay(), open = play;
+  let left = H.preview() ? 0 : winLeft();
+  const timeTxt = l => H.preview() ? '체험 모드' : l > 0 ? `영업 중 · 남은 시간 ${Math.floor(l / 60)}:${pad(l % 60)}` : '오늘 영업 끝 · 업그레이드는 할 수 있어요';
   const scw = `<div class="scw" id="pz-scw">${bizScene()}</div>`;
   if (!open) {
     const pr = H.progress ? H.progress() : 0;
@@ -224,22 +246,24 @@ function renderShop(el) {
       : `<div class="card stack"><h2>오늘 영업 끝!</h2><p>내일 공부를 마치면 영업 수익이 또 들어와요. 코인은 모아 두었다가 내일 써요.</p></div>`;
     root.innerHTML = `<div class="grid2"><div class="stack">${scw}${statusCard(b)}</div><div class="stack">${msg}${nextCard(b, false)}</div></div>`;
   } else {
-    root.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h1>${esc(St().shop.name)}</h1><span class="badge" id="pz-time">${H.preview() ? '체험 모드' : `남은 시간 ${Math.floor(left / 60)}:${pad(left % 60)}`}</span></div><div class="grid2"><div class="stack">${scw}${statusCard(b)}${nextCard(b, true)}</div><div class="stack">${upCard(b)}${coinCard(b)}${decoCard()}</div></div>`;
+    root.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><h1>${esc(St().shop.name)}</h1><span class="badge" id="pz-time">${timeTxt(left)}</span></div><div class="grid2"><div class="stack">${scw}${statusCard(b)}${nextCard(b, true)}</div><div class="stack">${upCard(b)}${coinCard(b)}${decoCard()}</div></div>`;
     root.querySelector('#pz-sn').onchange = e => { St().shop.name = e.target.value.trim() || St().shop.name; save(); H.rerender(); };
-    bizDim(); if (vipOn) showVip(true);
-    tick = setInterval(() => {
+    bizDim(); if (H.preview()) { if (vipOn) showVip(true); } else { const vb = vipBtn(); if (vb) $('#pz-scw').insertAdjacentHTML('beforeend', vb); }
+    if (!H.preview() && away > 0 && got.length === 0) toast(`가게가 영업하는 동안 +${money(away)} 벌었어요`);
+    let vq = b.win?.vq || 0;
+    if (H.preview() || left > 0) tick = setInterval(() => {
       if (document.hidden || !H.active()) return;
-      if (!H.preview()) H.addPlayed();
-      const r = bzRate(b); b.money += r;
-      const l = St().gameMin * 60 - H.played(), P = phase(b.ph), g = $('#pz-time');
-      if (g && !H.preview()) g.textContent = `남은 시간 ${Math.floor(Math.max(0, l) / 60)}:${pad(Math.max(0, l) % 60)}`;
+      if (H.preview()) b.money += bzRate(b); else { H.addPlayed(); accrue(); }
+      const l = H.preview() ? 1 : winLeft(), P = phase(b.ph), g = $('#pz-time');
+      if (g) g.textContent = timeTxt(l);
+      if (!H.preview() && (b.win?.vq || 0) !== vq) { vq = b.win.vq; $('#pz-vip')?.remove(); const vb = vipBtn(); if (vb) $('#pz-scw')?.insertAdjacentHTML('beforeend', vb); }
       const bm = $('#pz-money'); if (bm) bm.textContent = money(b.money);
       const nm = $('#pz-nmon'); if (nm) nm.textContent = money(b.money);
       const nb = $('#pz-nbar'); if (nb) nb.style.width = Math.min(100, b.money / P.next * 100) + '%';
       bizDim();
-      if (vipOn) { if (--vipOn <= 0) $('#pz-vip')?.remove(); } else if (--vipIn <= 0) showVip();
+      if (H.preview()) { if (vipOn) { if (--vipOn <= 0) $('#pz-vip')?.remove(); } else if (--vipIn <= 0) showVip(); }
       if (!H.preview() && H.played() % 15 === 0) save();
-      if (!H.preview() && l <= 0) { stop(); vipOn = 0; save(); toast('오늘 영업 시간이 끝났어요'); renderShop(); }
+      if (!H.preview() && l <= 0) { stop(); save(); toast('오늘 영업 시간이 끝났어요. 업그레이드는 계속 할 수 있어요'); renderShop(); }
     }, 1000);
   }
   if (got.length) sheet(`<div class="stack" style="text-align:center"><h2>영업 수익이 들어왔어요!</h2><div>${got.map(([k, v, why]) => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)"><span>${k.slice(5).replace('-', '/')} ${why}</span><b>${billSvg(16)} +${money(v)}</b></div>`).join('')}</div><p class="small mute">공부한 날에는 가게가 20분 동안 영업해요.</p><button class="btn y" data-close>좋아요</button></div>`);
@@ -252,8 +276,8 @@ function showVip(again) {
 const need = (c) => toast(`돈이 ${money(c - St().biz.money)} 더 필요해요`);
 function bizUp(k) { const b = St().biz; if (!isOpen() || b.lv[k] >= upCap(b, k)) return; const c = upCost(b, k); if (b.money < c) return need(c); b.money -= c; b.lv[k]++; save(); toast(`${UPN[k][0]} ${b.lv[k]}단계!`); renderShop(); }
 function bizBranch() { const b = St().biz; if (!isOpen() || !phase(b.ph).chain || b.br >= 5) return; const c = brCost(b); if (b.money < c) return need(c); b.money -= c; b.br++; save(); toast(`${phase(b.ph).place} 지점 ${b.br}호점을 열었어요!`); renderShop(); }
-function bizUnl(id) { const b = St().biz, u = UNLM[id]; if (!u || !isOpen() || b.unl.includes(id)) return; if (St().coins < u.c) return toast(`코인이 ${u.c - St().coins}개 더 필요해요. 공부하면 모여요`); St().coins -= u.c; St().coinLog.unshift({ d: dk(), n: -u.c, why: u.n + ' 구입' }); b.unl.push(id); save(); updCoins(); toast(`${u.n} 완성! 수입 +${Math.round((u.m - 1) * 100)}%`); renderShop(); }
-function bizBrand() { const b = St().biz, c = brandCost(b); if (!isOpen()) return; if (St().coins < c) return toast(`코인이 ${c - St().coins}개 더 필요해요. 공부하면 모여요`); St().coins -= c; St().coinLog.unshift({ d: dk(), n: -c, why: `브랜드 광고 ${b.brand + 1}단계` }); b.brand++; save(); updCoins(); toast(`브랜드 광고 ${b.brand}단계! 수입 +10%`); renderShop(); }
+function bizUnl(id) { const b = St().biz, u = UNLM[id]; if (!u || !isOpen() || b.unl.includes(id)) return; if (St().coins < u.c) return toast(`코인이 ${u.c - St().coins}개 더 필요해요. 공부하면 모여요`); St().coins -= u.c; St().coinLog.unshift({ id: cid(), d: dk(), n: -u.c, why: u.n + ' 구입' }); b.unl.push(id); save(); updCoins(); toast(`${u.n} 완성! 수입 +${Math.round((u.m - 1) * 100)}%`); renderShop(); }
+function bizBrand() { const b = St().biz, c = brandCost(b); if (!isOpen()) return; if (St().coins < c) return toast(`코인이 ${c - St().coins}개 더 필요해요. 공부하면 모여요`); St().coins -= c; St().coinLog.unshift({ id: cid(), d: dk(), n: -c, why: `브랜드 광고 ${b.brand + 1}단계` }); b.brand++; save(); updCoins(); toast(`브랜드 광고 ${b.brand}단계! 수입 +10%`); renderShop(); }
 function bizMoveAsk() {
   const b = St().biz, P = phase(b.ph); if (!isOpen()) return;
   if (P.chain && b.br < 5) return toast(`먼저 지점을 5곳 열어요 (지금 ${b.br}곳)`);
@@ -293,6 +317,7 @@ document.addEventListener('click', e => {
     case 'branch': return bizBranch();
     case 'brand': return bizBrand();
     case 'study': return H.goStudy && H.goStudy();
+    case 'vipall': { const w = St().biz.win; if (!w || w.d !== dk() || !w.vq) return; const v = bzRate(St().biz) * VIPS * w.vq; St().biz.money += v; toast(`단골 손님 ${w.vq}명 서빙! 팁 +${money(v)}`); w.vq = 0; save(); $('#pz-vip')?.remove(); return renderShop(); }
     case 'vip': { if (!isOpen()) return; const v = bzRate(St().biz) * 6; St().biz.money += v; $('#pz-vip')?.remove(); vipOn = 0; toast(`단골 손님 팁 +${money(v)}`); return bizDim(); }
     case 'excadd': { const k = $('#pz-exd').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return toast('날짜를 골라 주세요'); if (k < addDays(dk(), -13)) return toast('지난 13일 안의 날짜만 넣을 수 있어요'); if (!St().biz.exc.includes(k)) St().biz.exc.push(k); save(); toast(`${k}을(를) 예외 날로 넣었어요`); return H.rerender(); }
   }
@@ -324,11 +349,15 @@ window.PizzaGame = {
   scene: onb => bizScene(onb),             // SVG string of the current shop (true = plain stall for onboarding)
   adminCard: () => excAdmin(),             // HTML card for the parent screen: exception days + game summary
   isOpen, canPlay,
+  studyDone,                               // call when the day's study is finished: starts today's business window
+  accrue,                                  // credit business income up to now (also done on every shop render)
   startPreview() { St().coins = 500; St().biz.money = Math.max(St().biz.money, phase(St().biz.ph).next * 1.2); },
   mergeBiz(oldB, newB, leadB) {            // merge two devices' businesses: leader's progress, union of exception and paid days
     if (!oldB && !newB) return leadB;
     const m = Object.assign(BIZ0(), leadB || {});
     m.exc = [...new Set([...(oldB?.exc || []), ...(newB?.exc || [])])];
+    m.unl = [...new Set([...(oldB?.unl || []), ...(newB?.unl || [])])];   // coin purchases from either device are kept
+    m.brand = Math.max(oldB?.brand || 0, newB?.brand || 0);
     m.cred = [...new Set([...(oldB?.cred || []), ...(newB?.cred || [])])].sort().slice(-40);
     return m;
   }

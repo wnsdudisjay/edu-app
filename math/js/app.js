@@ -63,7 +63,8 @@ async function pull(force) {
     const c = await CLOUD.load(CAPP); cloudMsg = ''; cloudAt = Date.now();
     if (!c) { if (S.setup) { dirty = true; await flush(); } return; }
     if (c.upd && c.upd === S.upd) return;
-    const o = JSON.parse(c.json); if (!o || !o.v) return;
+    let o = JSON.parse(c.json); if (!o || !o.v) return;
+    if (o.resetTok !== RESET) { if (S.setup) { dirty = true; await flush(); return; } o = wipe(o); } // records wiped by RESET stay wiped
     S = S.setup ? mergeState(S, o) : Object.assign(fresh(), o, { resetTok: RESET });
     for (const x of SK) sk(x.id); PizzaGame.normalize(); lsSet(); dirty = true; await flush();
     if (!busy()) route();
@@ -74,12 +75,7 @@ if (window.CLOUD) cloudInit(); else window.addEventListener('cloudready', cloudI
 const AUTHERR = { 'auth/wrong-password': '비밀번호가 맞지 않아요.', 'auth/invalid-email': '이메일 형식이 맞지 않아요.', 'auth/weak-password': '비밀번호는 6자 이상이어야 해요.', 'auth/operation-not-allowed': 'Firebase에서 이메일/비밀번호 로그인이 아직 켜져 있지 않아요.', 'auth/network-request-failed': '인터넷 연결을 확인해 주세요.', 'auth/too-many-requests': '시도가 너무 많아요. 잠시 뒤 다시 해 주세요.' };
 const authErr = e => AUTHERR[e?.code] || '로그인하지 못했어요 (' + (e?.code || e?.message || '') + ')';
 const noCloud = () => { toast('로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return true; };
-async function cloudSignIn() {
-  if (!window.CLOUD) return noCloud();
-  try { await CLOUD.signIn(); toast('로그인했어요. 기록을 맞추는 중이에요'); }
-  catch (e) { if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') toast(authErr(e)); }
-}
-const loginForm = () => `<label>이메일<input type="email" id="ce-mail" autocomplete="username" placeholder="가족 동기화용 이메일"></label><label>비밀번호 (6자 이상)<input type="password" id="ce-pw" autocomplete="current-password"></label><p id="ce-err" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" data-act="cloudmail">로그인</button><button class="btn alt" data-act="cloudin">Google 계정으로 로그인</button></div><p class="small mute">처음 넣는 이메일이면 그 비밀번호로 계정이 새로 만들어져요. 모든 기기에서 같은 이메일과 비밀번호를 넣으면 기록이 맞춰져요.</p>`;
+const loginForm = () => `<label>이메일<input type="email" id="ce-mail" autocomplete="username" placeholder="가족 동기화용 이메일"></label><label>비밀번호 (6자 이상)<input type="password" id="ce-pw" autocomplete="current-password"></label><p id="ce-err" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" data-act="cloudmail">로그인</button></div><p class="small mute">처음 넣는 이메일이면 그 비밀번호로 계정이 새로 만들어져요. 모든 기기에서 같은 이메일과 비밀번호를 넣으면 기록이 맞춰져요.</p>`;
 async function cloudMail() {
   if (!window.CLOUD) return noCloud();
   const m = $('#ce-mail')?.value.trim(), pw = $('#ce-pw')?.value || '', er = $('#ce-err');
@@ -121,12 +117,22 @@ function mergeState(a, b) { // a = current, b = incoming; newer one leads, nothi
   m.words = [...new Set([...(a.words || []), ...(b.words || [])])];
   const nt = new Map(); [...(old.notes || []), ...(nw.notes || [])].forEach(x => nt.set(x.id, x)); m.notes = [...nt.values()].sort((x, y) => x.id < y.id ? 1 : -1).slice(0, 300); m.seen = Object.assign({}, old.seen, nw.seen);
   m.biz = PizzaGame.mergeBiz(old.biz, nw.biz, m.biz);
+  // coins: keep the leader's balance and add ledger entries only the other device has (earned or spent there)
+  const lk = e => e.id || `${e.d}|${e.n}|${e.why}`, L = nw.coinLog || [], O = old.coinLog || [], have = new Map(), cnt = new Map(), add = [];
+  L.forEach(e => have.set(lk(e), (have.get(lk(e)) || 0) + 1));
+  const minD = L.length >= 200 ? L[L.length - 1].d : '';
+  for (const e of O) { const k = lk(e), c = (cnt.get(k) || 0) + 1; cnt.set(k, c); if (c > (have.get(k) || 0) && (!minD || e.d > minD)) add.push(e); }
+  m.coins = Math.max(0, (nw.coins || 0) + add.reduce((t, e) => t + (e.n || 0), 0));
+  m.coinLog = [...L, ...add].sort((x, y) => x.d < y.d ? 1 : x.d > y.d ? -1 : 0).slice(0, 200);
+  const sa = a.streak || {}, sb = b.streak || {}, sl = (sa.last || '') > (sb.last || '') || ((sa.last || '') === (sb.last || '') && (sa.n || 0) >= (sb.n || 0)) ? sa : sb;
+  m.streak = Object.assign({}, sl, { best: Math.max(sa.best || 0, sb.best || 0, sl.n || 0) });
+  m.shop = JSON.parse(JSON.stringify(((b.upd || 0) > (a.upd || 0) ? b : a).shop || m.shop)); // decor: the device changed most recently
   KEEP.forEach(k => { if (a[k] !== undefined && a.setup) m[k] = a[k]; }); m.resetTok = RESET; m.upd = Date.now();
   return m;
 }
 
 /* ---------------- mastery, coins, streak ---------------- */
-function addCoins(n, why) { S.coins += n; S.coinLog.unshift({ d: dk(), n, why }); S.coinLog = S.coinLog.slice(0, 200); toast(`+${n} 코인 · ${why}`); }
+function addCoins(n, why) { S.coins += n; S.coinLog.unshift({ id: 'c' + Date.now().toString(36) + rnd(1296).toString(36), d: dk(), n, why }); S.coinLog = S.coinLog.slice(0, 200); toast(`+${n} 코인 · ${why}`); }
 function updateSkill(id, res, ctx) {
   const s = sk(id), before = s.lv; s.n++; s.last = dk();
   if (res.ok) s.c++;
@@ -309,7 +315,7 @@ function nextTask() {
   SESSION.i++; save();
   if (SESSION.i >= SESSION.list.length) {
     const kind = SESSION.kind; SESSION = null;
-    if (kind === 'plan') { const D = day(); if (!D.done) { D.done = true; addCoins(30, '오늘 학습 완료'); streakOnComplete(); } if (D.mode === 'ext' || D.ext) { if (!D.extPaid) { D.extPaid = true; addCoins(20, '확장 학습 완료'); } } save(); celebrate(); return; }
+    if (kind === 'plan') { const D = day(); if (!D.done) { D.done = true; addCoins(30, '오늘 학습 완료'); PizzaGame.studyDone(); streakOnComplete(); } if (D.mode === 'ext' || D.ext) { if (!D.extPaid) { D.extPaid = true; addCoins(20, '확장 학습 완료'); } } save(); celebrate(); return; }
     toast('끝! 수고했어요'); go(kind === 'review' ? 'review' : 'map'); return;
   }
   shell();
@@ -340,7 +346,7 @@ function makeProblem(t) {
 function renderProblem(t, head, th) {
   const prob = makeProblem(t); if (!prob) return nextTask();
   const s = sk(t.sk), lvl = s.lv, showSteps = lvl <= 1 || t.ctx === 'twin' || (th && th.tl === 0);
-  P = { t, prob, think: th || null, ask: !!th, hint: 0, tries: 0, done: false, checks: prob.checks.map(() => false), needChecks: lvl <= 2, askOpts: shuffle(prob.ask.map((a, i) => ({ a, i }))) };
+  P = { t, prob, think: th || null, ask: !!th, hint: 0, tries: 0, done: false, ck: ckOpts(t, prob), ckBad: 0, needChecks: lvl <= 2, askOpts: shuffle(prob.ask.map((a, i) => ({ a, i }))) }; P.checks = P.ck.map(() => false);
   $('#main').innerHTML = `${head}<div class="grid2"><div class="ticket stack">${th ? `<div id="tbar">${thinkBar('solve')}</div>` : ''}
   <div class="row" style="justify-content:space-between"><span class="badge">${CTX[t.ctx] || ''}</span><span class="small mute">${esc(SKM[t.sk].name)} · L${t.d} · ${LV[lvl]}</span></div>
   <div class="ptext">${mark(prob.text)} <span class="q" id="q">${mark(prob.q)}</span></div>${prob.fig || ''}
@@ -348,7 +354,7 @@ function renderProblem(t, head, th) {
   <div id="solvebox" style="${th ? '' : 'display:none'}" class="stack">
    <details class="steps" ${showSteps ? 'open' : ''}><summary><b>${th ? '단계로 나눠 풀기 (내 계획 순서)' : '2. 단계로 나눠 풀기'}</b> <span class="small mute">${showSteps ? '' : '(필요하면 열어요)'}</span></summary>${prob.steps.map((st, i) => `<div class="st" data-st="${i}"><span>${esc(st.t)}</span><input type="text" inputmode="decimal" aria-label="${esc(st.t)}"><button class="btn alt" data-chk="${i}" style="min-height:44px;padding:0">확인</button></div>`).join('')}</details>
    <div><b>${th ? '답' : '3. 답'}</b><div class="ansrow" style="margin-top:6px"><input type="text" id="ans" inputmode="decimal" autocomplete="off" aria-label="답"><span class="unit">${esc(prob.unit)}</span></div></div>
-   <div><b>${th ? '검산' : '4. 검산'}</b> <span class="small mute">${P.needChecks ? '두 가지를 확인하고 눌러요' : ''}</span><div class="row" style="margin-top:6px">${prob.checks.map((c, i) => `<button class="chip" data-ck="${i}">${esc(c)}</button>`).join('')}</div></div>
+   <div><b>${th ? '검산' : '4. 검산'}</b> <span class="small mute">${P.needChecks ? `이 문제에 맞는 확인 ${nReal()}가지를 직접 해 보고 골라요. 상관없는 문장도 섞여 있어요.` : '이 문제에 맞는 확인을 골라요. 상관없는 문장도 섞여 있어요.'}</span><div class="row" style="margin-top:6px">${P.ck.map((o, i) => `<button class="chip" data-ck="${i}">${esc(o.c)}</button>`).join('')}</div></div>
    <div><b>제출: 얼마나 확신해요?</b><div class="row" style="margin-top:6px"><button class="btn g" data-sub="sure">확실해요</button><button class="btn y" data-sub="half">반반</button><button class="btn alt" data-sub="guess">찍었어요</button></div></div>
   </div>
   <div id="fb"></div>
@@ -357,7 +363,19 @@ function renderProblem(t, head, th) {
   padInit();
   if (P.needChecks) updSubmit();
 }
-function updSubmit() { const ok = !P.needChecks || P.checks.every(Boolean); document.querySelectorAll('[data-sub]').forEach(b => b.disabled = !ok || P.done); }
+// 검산 chips: the problem's own checks mixed with checks from problems in other areas, so tapping everything fails
+const CKGEN = /정수인지|단위가|답이 (짝|홀)수|말이 되나요|이하인가요|보다 작나요|크기별로|괄호/; // checks that could fit any problem: never used as decoys
+function ckOpts(t, prob) {
+  const r = rng((t.seed || 1) * 7 + 13), area = SKM[t.sk].area, real = prob.checks.map(c => ({ c, real: true })), have = new Set(prob.checks), out = [];
+  const others = SK.filter(x => x.area !== area && G[x.id]);
+  for (let k = 0; k < 12 && out.length < Math.min(2, real.length); k++) {
+    const o = others[Math.floor(r() * others.length)]; let q; try { q = G[o.id](R(rng((t.seed || 1) + k * 977)), 1 + (k % 3)); } catch { continue; }
+    const c = q.checks?.[Math.floor(r() * q.checks.length)]; if (c && !have.has(c) && !CKGEN.test(c)) { have.add(c); out.push({ c, real: false }); }
+  }
+  return shuffle([...real, ...out]);
+}
+const nReal = () => P.ck.filter(o => o.real).length, nSel = () => P.checks.filter(Boolean).length;
+function updSubmit() { const ok = !P.needChecks || nSel() === nReal(); document.querySelectorAll('[data-sub]').forEach(b => b.disabled = !ok || P.done); }
 function fb(cls, html) { $('#fb').innerHTML = `<div class="fb ${cls} pop">${html}</div>`; }
 function onAsk(j) {
   if (P.ask) return; const o = P.askOpts[j], b = document.querySelector(`[data-ask="${j}"]`);
@@ -380,7 +398,12 @@ function onHint() {
 function onSubmit(conf) {
   if (P.done || !P.ask) return; const v = parseNum($('#ans').value);
   if (isNaN(v)) { fb('hint', '숫자로 답을 넣어 주세요. 분수는 3/4, 대분수는 1 3/4 처럼 써요.'); return; }
-  if (P.needChecks && !P.checks.every(Boolean)) { fb('hint', '제출 전에 검산 두 가지를 확인하고 눌러 주세요.'); return; }
+  if (P.needChecks && nSel() !== nReal()) { fb('hint', `제출 전에 이 문제에 맞는 검산 ${nReal()}가지를 골라 주세요.`); return; }
+  if (P.ck.some((o, i) => P.checks[i] && !o.real)) {
+    P.ckBad++; const D = day(); D.ckBad = (D.ckBad || 0) + 1; save();
+    P.checks = P.ck.map(() => false); document.querySelectorAll('[data-ck]').forEach(b => b.classList.remove('ok')); updSubmit();
+    fb('hint', '이 문제와 상관없는 검산을 골랐어요. 문장을 하나씩 읽고, 내 풀이에서 정말 확인한 것만 다시 골라요.'); return;
+  }
   P.conf = conf; tickTime();
   if (same(v, P.prob.ans)) return finish(true);
   P.tries++; P.last = v;
@@ -842,7 +865,6 @@ document.addEventListener('click', e => {
     case 'asave': return adminSave();
     case 'bkcopy': navigator.clipboard?.writeText($('#bk').value).then(() => toast('복사했어요'), () => { $('#bk').select(); toast('코드를 길게 눌러 복사해 주세요'); }); return;
     case 'bksend': return copyBackup();
-    case 'cloudin': return cloudSignIn();
     case 'cloudmail': return cloudMail();
     case 'cloudsheet': return sheet(`<div class="stack"><h2>동기화 계정으로 불러오기</h2>${loginForm()}<button class="btn alt" data-close>닫기</button></div>`);
     case 'cloudout': return sheet('<div class="stack"><h2>로그아웃할까요?</h2><p>이 기기 기록은 그대로 남지만, 다른 기기와 더 이상 맞춰지지 않아요.</p><div class="row"><button class="btn" id="coyes">로그아웃</button><button class="btn alt" data-close>취소</button></div></div>', d => { $('#coyes').onclick = () => { flush(); CLOUD.signOut(); d.remove(); toast('로그아웃했어요'); }; });
