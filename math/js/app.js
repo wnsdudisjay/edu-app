@@ -71,10 +71,21 @@ async function pull(force) {
 }
 function cloudInit() { CLOUD.onUser(u => { cloudUser = u; store = u ? 'cloud' : 'local'; if (u) pull(true); else if (S && view === 'admin') shell(); }); }
 if (window.CLOUD) cloudInit(); else window.addEventListener('cloudready', cloudInit, { once: true });
+const AUTHERR = { 'auth/wrong-password': '비밀번호가 맞지 않아요.', 'auth/invalid-email': '이메일 형식이 맞지 않아요.', 'auth/weak-password': '비밀번호는 6자 이상이어야 해요.', 'auth/operation-not-allowed': 'Firebase에서 이메일/비밀번호 로그인이 아직 켜져 있지 않아요.', 'auth/network-request-failed': '인터넷 연결을 확인해 주세요.', 'auth/too-many-requests': '시도가 너무 많아요. 잠시 뒤 다시 해 주세요.' };
+const authErr = e => AUTHERR[e?.code] || '로그인하지 못했어요 (' + (e?.code || e?.message || '') + ')';
+const noCloud = () => { toast('로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return true; };
 async function cloudSignIn() {
-  if (!window.CLOUD) return toast('로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.');
+  if (!window.CLOUD) return noCloud();
   try { await CLOUD.signIn(); toast('로그인했어요. 기록을 맞추는 중이에요'); }
-  catch (e) { if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') toast('로그인하지 못했어요: ' + (e?.code || e?.message || '')); }
+  catch (e) { if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') toast(authErr(e)); }
+}
+const loginForm = () => `<label>이메일<input type="email" id="ce-mail" autocomplete="username" placeholder="가족 동기화용 이메일"></label><label>비밀번호 (6자 이상)<input type="password" id="ce-pw" autocomplete="current-password"></label><p id="ce-err" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" data-act="cloudmail">로그인</button><button class="btn alt" data-act="cloudin">Google 계정으로 로그인</button></div><p class="small mute">처음 넣는 이메일이면 그 비밀번호로 계정이 새로 만들어져요. 모든 기기에서 같은 이메일과 비밀번호를 넣으면 기록이 맞춰져요.</p>`;
+async function cloudMail() {
+  if (!window.CLOUD) return noCloud();
+  const m = $('#ce-mail')?.value.trim(), pw = $('#ce-pw')?.value || '', er = $('#ce-err');
+  if (!m || pw.length < 6) { if (er) er.textContent = '이메일과 6자 이상 비밀번호를 넣어 주세요.'; return; }
+  try { const r = await CLOUD.signInEmail(m, pw); document.querySelector('.sheet')?.remove(); toast(r.created ? '동기화 계정을 만들었어요' : '로그인했어요. 기록을 맞추는 중이에요'); }
+  catch (e) { if (er) er.textContent = authErr(e); else toast(authErr(e)); }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else pull(); });
 window.addEventListener('online', () => { flush(); pull(); });
@@ -241,7 +252,7 @@ function renderSetup() {
   <p class="warn">시작 수준은 2026년 12월 8일 진단 평가(52/80점) 결과로 정해져 있어요. 원의 넓이, 부피·들이, 한쪽만 변하는 비, 직사각형 세기, 숫자 세기, 시계 문제부터 집중해요.</p>
   <p id="s-err" class="small" style="color:var(--tom)"></p><button class="btn" id="s-go">저장하고 시작</button></div>
   <div class="card stack" style="max-width:560px;margin:16px auto 0"><h3>예전 앱의 기록이 있나요?</h3><p class="small mute">예전 앱에서 "오늘 기록 보내기"나 관리자 &gt; 백업 코드 복사로 받은 코드를 붙여 넣거나, 백업 파일을 고르세요. 이름, 암호, PIN, 학습 기록, 코인, 피자 가게가 모두 그대로 옮겨져요.</p>
-  <textarea id="s-bk" rows="3" placeholder="백업 코드를 붙여 넣기" style="font-size:12px"></textarea><div class="row"><button class="btn g" id="s-restore">기록 가져오기</button><button class="btn alt" data-act="cloudin">Google 계정에서 불러오기</button><label class="btn alt" style="display:inline-block">백업 파일 고르기<input type="file" id="s-file" accept=".json,.txt,application/json,text/plain" hidden></label></div><p id="s-bkerr" class="small" style="color:var(--tom)"></p></div></main>`;
+  <textarea id="s-bk" rows="3" placeholder="백업 코드를 붙여 넣기" style="font-size:12px"></textarea><div class="row"><button class="btn g" id="s-restore">기록 가져오기</button><button class="btn alt" data-act="cloudsheet">동기화 계정으로 불러오기</button><label class="btn alt" style="display:inline-block">백업 파일 고르기<input type="file" id="s-file" accept=".json,.txt,application/json,text/plain" hidden></label></div><p id="s-bkerr" class="small" style="color:var(--tom)"></p></div></main>`;
   const restore = t => { try { const o = readCode(t); if (!o.setup) throw 0; S = Object.assign(fresh(), o, { resetTok: RESET }); for (const x of SK) sk(x.id); PizzaGame.normalize(); save(); toast('기록을 가져왔어요'); route(); } catch (er) { $('#s-bkerr').textContent = er === 'other' ? '주니어 앱의 백업 코드예요. 주니어 앱에 넣어 주세요.' : '코드가 올바르지 않아요. 전체를 빠짐없이 복사했는지 확인해 주세요.'; } };
   $('#s-restore').onclick = () => restore($('#s-bk').value);
   $('#s-file').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(restore); };
@@ -745,7 +756,7 @@ function thinkAdmin(rows) {
 }
 function cloudCard() {
   const t = cloudAt ? new Date(cloudAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
-  return `<div class="card stack"><h3>기기 사이 동기화 (Google 계정)</h3>${cloudUser ? `<p class="small">로그인: <b>${esc(cloudUser.email || '')}</b>${t ? ` · 마지막 동기화 ${t}` : ''}</p><p class="small mute">이 계정으로 로그인한 기기끼리 학습 기록, 코인, 피자 가게가 자동으로 맞춰져요. 인터넷이 끊겨도 이 기기에 먼저 저장하고, 연결되면 보내요.</p><div class="row"><button class="btn" data-act="cloudsync">지금 동기화</button><button class="btn alt" data-act="cloudout">로그아웃</button></div>` : `<p class="small mute">보호자 Google 계정으로 로그인하면 기록이 클라우드에 저장되고, 같은 계정으로 로그인한 다른 기기(보호자 휴대폰 등)에서도 볼 수 있어요. 이 기기 기록은 클라우드 기록과 합쳐져요.</p><button class="btn" data-act="cloudin">Google 계정으로 로그인</button>`}${cloudMsg ? `<p class="small" style="color:var(--tom)">${esc(cloudMsg)}</p>` : ''}</div>`;
+  return `<div class="card stack"><h3>기기 사이 동기화</h3>${cloudUser ? `<p class="small">동기화 계정: <b>${esc(cloudUser.email || '')}</b>${t ? ` · 마지막 동기화 ${t}` : ''}</p><p class="small mute">이 계정으로 로그인한 기기끼리 학습 기록, 코인, 피자 가게가 자동으로 맞춰져요. 인터넷이 끊겨도 이 기기에 먼저 저장하고, 연결되면 보내요.</p><div class="row"><button class="btn" data-act="cloudsync">지금 동기화</button><button class="btn alt" data-act="cloudout">로그아웃</button></div>` : `<p class="small mute">동기화 계정으로 로그인하면 기록이 클라우드에 저장되고, 같은 계정으로 로그인한 다른 기기(보호자 휴대폰 등)에서도 볼 수 있어요. 이 기기 기록은 클라우드 기록과 합쳐져요.</p>${loginForm()}`}${cloudMsg ? `<p class="small" style="color:var(--tom)">${esc(cloudMsg)}</p>` : ''}</div>`;
 }
 function renderAdmin() {
   if (!adminOK || PREVIEW) { view = 'home'; return shell(); }
@@ -755,7 +766,7 @@ function renderAdmin() {
   const area = AREAS.map(([a, n]) => { const ss = SK.filter(s => s.area === a).map(s => sk(s.id)); const N = ss.reduce((x, s) => x + s.n, 0), C = ss.reduce((x, s) => x + s.c, 0); return [n, N, C]; });
   const weak = SK.slice().sort((a, b) => (sk(a.id).lv - sk(b.id).lv) || ((sk(a.id).c / (sk(a.id).n || 1)) - (sk(b.id).c / (sk(b.id).n || 1)))).slice(0, 3);
   $('#main').innerHTML = `<div class="row" style="justify-content:space-between"><h1>관리자 리포트</h1><button class="btn alt" data-act="adminout">잠그기</button></div>
-  <p class="mute">${esc(S.learner)} · 최근 14일 · 기록 저장: ${store === 'cloud' ? 'Google 계정 (기기 사이 동기화)' : '이 기기 브라우저만'}</p>
+  <p class="mute">${esc(S.learner)} · 최근 14일 · 기록 저장: ${store === 'cloud' ? '클라우드 (기기 사이 동기화)' : '이 기기 브라우저만'}</p>
   <div class="grid2" style="margin-top:12px"><div class="stack"><div class="card"><h3>최근 14일</h3><div class="row" style="margin:10px 0;gap:22px"><div><div class="dsp" style="font-size:30px">${Math.round(tot.sec / 60)}분</div><span class="small mute">학습 시간</span></div><div><div class="dsp" style="font-size:30px">${tot.n}</div><span class="small mute">문제</span></div><div><div class="dsp" style="font-size:30px">${tot.n ? Math.round(tot.c / tot.n * 100) : 0}%</div><span class="small mute">정답률</span></div><div><div class="dsp" style="font-size:30px">${streakView()}일</div><span class="small mute">연속 (최고 ${S.streak.best})</span></div></div>
   <div class="scroll"><table><thead><tr><th>날짜</th><th>모드</th><th class="n">분</th><th class="n">문제</th><th class="n">정답</th><th class="n">힌트</th><th>완료</th></tr></thead><tbody>${rows.map(([k, d]) => `<tr><td>${k.slice(5)}</td><td>${d.mode === 'ext' || d.ext ? '확장' : d.mode ? '기본' : ''}</td><td class="n">${Math.round(d.sec / 60)}</td><td class="n">${d.n}</td><td class="n">${d.c}</td><td class="n">${d.hints}</td><td>${d.done ? '완료' : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="mute">아직 기록이 없어요</td></tr>'}</tbody></table></div></div>
   <div class="card"><h3>영역별 정답률 (전체 기간)</h3>${area.map(([n, N, C]) => `<div style="margin-top:10px"><div class="row" style="justify-content:space-between"><span>${n}</span><span class="small mute">${N ? Math.round(C / N * 100) + '% · ' + C + '/' + N : '아직 없음'}</span></div><div class="bar"><i style="width:${N ? C / N * 100 : 0}%"></i></div></div>`).join('')}</div>
@@ -832,6 +843,8 @@ document.addEventListener('click', e => {
     case 'bkcopy': navigator.clipboard?.writeText($('#bk').value).then(() => toast('복사했어요'), () => { $('#bk').select(); toast('코드를 길게 눌러 복사해 주세요'); }); return;
     case 'bksend': return copyBackup();
     case 'cloudin': return cloudSignIn();
+    case 'cloudmail': return cloudMail();
+    case 'cloudsheet': return sheet(`<div class="stack"><h2>동기화 계정으로 불러오기</h2>${loginForm()}<button class="btn alt" data-close>닫기</button></div>`);
     case 'cloudout': return sheet('<div class="stack"><h2>로그아웃할까요?</h2><p>이 기기 기록은 그대로 남지만, 다른 기기와 더 이상 맞춰지지 않아요.</p><div class="row"><button class="btn" id="coyes">로그아웃</button><button class="btn alt" data-close>취소</button></div></div>', d => { $('#coyes').onclick = () => { flush(); CLOUD.signOut(); d.remove(); toast('로그아웃했어요'); }; });
     case 'cloudsync': toast('동기화하는 중이에요'); dirty = true; return flush().then(() => pull(true)).then(() => toast(cloudMsg || '동기화했어요'));
     case 'bkfile': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([backupCode()], { type: 'text/plain' })); a.download = `pizza-math-backup-${dk()}.txt`; document.body.appendChild(a); a.click(); a.remove(); S.lastBk = dk(); save(); toast('백업 파일을 저장했어요'); return; }

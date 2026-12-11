@@ -10,7 +10,7 @@
 
 - 설치: 태블릿 Chrome에서 앱 주소를 열고 메뉴 > "홈 화면에 추가". 한 번 열면 인터넷 없이도 열려요.
 - 기록은 먼저 기기 브라우저(localStorage)에 저장돼요. 두 앱은 같은 사이트라 저장 키를 꼭 다르게 써야 해요.
-- 수학 앱은 관리자 모드에서 Google 계정으로 로그인하면 Firebase(Firestore)에 `users/{uid}/apps/math` 문서로 동기화돼요. 보안 규칙은 `firestore.rules` (Firebase 콘솔 > Firestore > 규칙 탭에 붙여 넣기).
+- 수학 앱은 관리자 모드에서 동기화 계정(이메일+비밀번호, 또는 Google)으로 로그인하면 Firebase(Firestore)에 `users/{uid}/apps/math` 문서로 동기화돼요. 보안 규칙은 `firestore.rules` (Firebase 콘솔 > Firestore > 규칙 탭에 붙여 넣기).
 
 ## 폴더
 
