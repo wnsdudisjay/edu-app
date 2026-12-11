@@ -1,0 +1,41 @@
+// Cloud sync with Firebase: Google sign-in (Firebase Auth) + one Firestore document per app.
+// Path: users/{uid}/apps/{app}  fields: json (the whole saved state as text), upd (last change time).
+// Firestore is reached through its REST API so the page stays small; security rules limit each
+// signed-in Google account to its own users/{uid} documents.
+import { initializeApp } from './firebase/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from './firebase/firebase-auth.js';
+
+const cfg = {
+  apiKey: 'AIzaSyAAQMDHV0fCFi7KYWND3IgQ_cE4opldc0Y',
+  authDomain: 'edu-app-d3535.firebaseapp.com',
+  projectId: 'edu-app-d3535',
+  storageBucket: 'edu-app-d3535.firebasestorage.app',
+  messagingSenderId: '603373994185',
+  appId: '1:603373994185:web:f70341fa67aa9cca7c0d18'
+};
+const auth = getAuth(initializeApp(cfg));
+const base = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents/`;
+const url = app => base + `users/${auth.currentUser.uid}/apps/${app}`;
+const head = async () => ({ Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'Content-Type': 'application/json' });
+const fail = async r => { let m = ''; try { m = (await r.json()).error?.message || ''; } catch { } const e = new Error(m || 'HTTP ' + r.status); e.status = r.status; throw e; };
+const subs = [];
+let known = false;
+onAuthStateChanged(auth, u => { known = true; subs.forEach(cb => cb(u)); });
+
+window.CLOUD = {
+  get user() { return auth.currentUser; },
+  onUser(cb) { subs.push(cb); if (known) cb(auth.currentUser); },
+  signIn: () => signInWithPopup(auth, new GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' })),
+  signOut: () => signOut(auth),
+  async load(app) {
+    const r = await fetch(url(app), { headers: await head(), cache: 'no-store' });
+    if (r.status === 404) return null; if (!r.ok) await fail(r);
+    const f = (await r.json()).fields || {};
+    return f.json ? { json: f.json.stringValue, upd: +(f.upd?.integerValue || 0) } : null;
+  },
+  async save(app, json, upd) {
+    const r = await fetch(url(app), { method: 'PATCH', headers: await head(), body: JSON.stringify({ fields: { json: { stringValue: json }, upd: { integerValue: String(upd || 0) } } }) });
+    if (!r.ok) await fail(r);
+  }
+};
+window.dispatchEvent(new Event('cloudready'));
