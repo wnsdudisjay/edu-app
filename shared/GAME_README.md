@@ -1,6 +1,6 @@
 # 피자 체인 키우기 게임 (game.js) 넣는 방법
 
-공부해서 번 코인과 게임 돈으로 피자 가게를 노점에서 세계 체인까지 키우는 방치형 경영 게임이에요. 게임 전체가 `js/game.js` 파일 하나에 들어 있어요. 학습 앱은 "공부를 마쳤는지", "코인이 몇 개인지", "저장"만 알려 주면 돼요.
+공부해서 번 코인과 게임 돈으로 피자 가게를 노점에서 세계 체인까지 키우는 방치형 경영 게임이에요. 게임 전체가 `shared/game.js` 파일 하나에 들어 있어요. 학습 앱은 "공부를 마쳤는지", "코인이 몇 개인지", "저장"만 알려 주면 돼요.
 
 - 처음 만든 앱: 피자 수학 교실 (CM school 프로젝트)
 - 파일 버전: `PizzaGame.VERSION = '2026-12-09'`
@@ -18,7 +18,7 @@
 `index.html`에서 앱 코드보다 먼저 불러와요.
 
 ```html
-<script src="js/game.js"></script>
+<script src="../shared/game.js"></script>
 <script src="js/app.js"></script>
 ```
 
@@ -107,7 +107,7 @@ PizzaGame.init({
 
 ```html
 <div id="root"></div>
-<script src="js/game.js"></script>
+<script src="../shared/game.js"></script>
 <script>
 const S = { coins: 120, coinLog: [], shop: { name: 'Mini Pizza', theme: 1, chef: 2 }, gameMin: 5, days: { '2026-12-09': { done: true } } };
 let played = 0;

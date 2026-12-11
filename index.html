@@ -3,151 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#d23c22">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>피자 수학 교실</title>
-<meta name="claude:search" content="A daily maths practice app for an upper-primary student, built around a pizza shop game. The learner solves English word problems step by step with hints, a pen scratchpad, a mistake log with spaced review and a skill map, then earns coins to grow an idle pizza business from a street stall to a world chain. Includes a PIN-locked parent report. Like a maths tutor app crossed with an idle tycoon game.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<title>피자 학습 앱</title>
+<link rel="icon" href="math/icons/icon.svg" type="image/svg+xml">
 <style>
-/* VOICE everyday, for a 11-year-old: warm, playful, but the maths stays clear
-   IDEA a pizzeria: red awning header, order tickets as problem cards, study coins grow the business
-   PICTURE the learner's own shopfront scene (name sign, chef, decor) and the pizza for fraction orders
-   COLOUR tomato red lead, basil green for mastery, cheese yellow accent, white ground / warm night
-   TYPE Jua display + Noto Sans KR text; problems in a calm sans at 18px
-   LAYOUT tablet first: top bar + content + bottom tabs; one column under 600px, two columns on wide screens */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#18110e);--paper:light-dark(#fff8ee,#241a15);--ink:light-dark(#22160f,#f6ece4);--mute:light-dark(#6d5d52,#bcaa9c);--line:light-dark(#ecdccc,#3d2e25);--tom:#d23c22;--tom2:light-dark(#fbe3dc,#4a1f15);--bas:#2e7d4f;--bas2:light-dark(#dff1e5,#173826);--che:#ffc53d;--che2:light-dark(#fff1c9,#45380f);--sky:light-dark(#e9f2fb,#1a2633)}
-:root[data-theme=light]{color-scheme:light}
-:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
-button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer}
-h1,h2,h3,.dsp{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400;letter-spacing:-.01em;line-height:1.1;margin:0}
-h1{font-size:clamp(28px,4vw,40px)}
-h2{font-size:26px}
-h3{font-size:20px}
-#app{min-height:100%;display:flex;flex-direction:column}
-.top{background:var(--tom);color:#fff;display:flex;align-items:center;gap:12px;padding:10px max(16px,3vw);position:sticky;top:0;z-index:5}
-.top .dsp{font-size:22px;flex:1}
-.awn{height:12px;background:repeating-linear-gradient(90deg,var(--tom) 0 28px,#fff 28px 56px);border-bottom:1px solid var(--line)}
-.pill{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.18);border-radius:99px;padding:4px 12px;font-weight:700;white-space:nowrap}
-.top button.ic{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:12px;min-width:44px;height:44px;padding:0 10px;font-weight:700}
-main{flex:1;width:100%;max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 110px}
-.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:5;padding-bottom:env(safe-area-inset-bottom,0)}
-.tabs button{border:0;background:none;padding:8px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--mute);min-height:58px}
-.tabs button svg{width:24px;height:24px}
-.tabs button.on{color:var(--tom);font-weight:700}
-.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px}
-.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start}
-@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
-.stack>*+*{margin-top:14px}
-.btn{border:0;border-radius:14px;min-height:48px;padding:10px 18px;font-weight:700;background:var(--tom);color:#fff}
-.btn.alt{background:var(--paper);color:var(--ink);border:1.5px solid var(--line)}
-.btn.g{background:var(--bas)}
-.btn.y{background:var(--che);color:#2b1d00}
-.btn:disabled{opacity:.45;cursor:default}
-.btn:focus-visible,.chip:focus-visible,.tabs button:focus-visible,.key:focus-visible{outline:3px solid var(--che);outline-offset:2px}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.mute{color:var(--mute)}
-.small{font-size:14px}
-.chip{border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 14px;min-height:44px;text-align:left}
-.chip.on{border-color:var(--tom);background:var(--tom2)}
-.chip.ok{border-color:var(--bas);background:var(--bas2)}
-.chip.no{border-color:var(--tom);background:var(--tom2);text-decoration:line-through}
-input[type=text],input[type=password],input[type=number],input[type=date],textarea,select{font-size:18px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);min-height:48px;width:100%}
-input:focus,textarea:focus,select:focus{outline:3px solid var(--che);border-color:var(--tom)}
-.badge{display:inline-block;border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700;background:var(--che2);white-space:nowrap}
-.lv0{background:var(--line)}.lv1{background:var(--tom2)}.lv2{background:var(--che2)}.lv3{background:var(--bas2)}.lv4{background:var(--bas);color:#fff}
-.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
-.bar>i{display:block;height:100%;background:var(--bas);border-radius:99px}
-.task{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
-.task:last-child{border-bottom:0}
-.task .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none}
-.task.done .dot{background:var(--bas);border-color:var(--bas)}
-.task.done span{color:var(--mute);text-decoration:line-through}
-/* problem ticket */
-.ticket{background:var(--paper);border-radius:18px;border:1px solid var(--line);padding:20px;position:relative}
-.ticket:before{content:"";position:absolute;left:18px;right:18px;top:-1px;height:8px;background:radial-gradient(circle at 6px 0,var(--bg) 5px,transparent 6px) 0 0/16px 8px repeat-x}
-.ptext{font-size:19px;line-height:1.65}
-.ptext .q{font-weight:700}
-.ptext .q.hl{background:var(--che);color:#2b1d00;border-radius:6px;padding:0 4px}
-.term{border:0;background:none;padding:0;font:inherit;color:inherit;border-bottom:2px dotted var(--tom);cursor:help}
-.pfig{display:block;max-width:300px;width:100%;margin:10px 0}
-.pfig .fk{stroke:var(--ink);stroke-width:2;fill:none}
-.pfig .fs{fill:var(--sky);stroke:var(--ink);stroke-width:2}
-.pfig .fh{fill:color-mix(in srgb,var(--tom) 45%,transparent);stroke:none}
-.pfig .fw{fill:var(--paper);stroke:none}
-.pfig .fwt{fill:color-mix(in srgb,#3b82c4 35%,transparent)}
-.pfig .fd{fill:var(--ink)}
-.pfig .fl{fill:var(--ink);font-size:14px;font-family:"Noto Sans KR",sans-serif}
-.steps .st{display:grid;grid-template-columns:minmax(0,1fr) 140px 54px;gap:8px;align-items:center;margin-top:8px}
-.steps .st.ok input{border-color:var(--bas);background:var(--bas2)}
-.steps .st.no input{border-color:var(--tom)}
-@media(max-width:520px){.steps .st{grid-template-columns:minmax(0,1fr) 110px 50px}}
-.ansrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.ansrow input{max-width:220px;font-size:22px;font-weight:700}
-.unit{font-weight:700;white-space:nowrap}
-.fb{border-radius:14px;padding:12px 14px;margin-top:12px}
-.fb.ok{background:var(--bas2)}
-.fb.no{background:var(--tom2)}
-.fb.hint{background:var(--che2)}
-.sol{font-family:ui-monospace,Menlo,monospace;font-size:15px;white-space:pre-wrap;margin:6px 0 0}
-.pad{position:relative;height:280px;border:1.5px dashed var(--line);border-radius:14px;background:var(--bg);touch-action:none}
-.pad canvas{position:absolute;inset:0;width:100%;height:100%}
-/* solving: hide the top bar and tabs, tall sticky scratchpad on wide screens (room left at the bottom for the viewer's sign-in notice) */
-body.focus .top,body.focus .awn,body.focus .tabs{display:none}
-body.focus main{padding-top:12px;padding-bottom:120px;max-width:1500px}
-@media(min-width:761px){.grid2>.stack:has(>.pad){position:sticky;top:12px}.pad{height:max(300px,calc(100dvh - 200px))}body:not(.focus) .pad{height:max(300px,calc(100dvh - 300px))}}
-@media(max-width:760px){.pad{height:max(280px,55dvh)}}
-.pad .clr{position:absolute;right:8px;top:8px}
-.prog{display:flex;gap:4px;margin-bottom:12px}
-.prog i{flex:1;height:8px;border-radius:99px;background:var(--line)}
-.prog i.d{background:var(--bas)}.prog i.c{background:var(--che)}
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:16px}
-.sheet .card{max-width:520px;width:100%;max-height:85vh;overflow:auto}
-/* lock */
-.lock{min-height:100%;display:grid;place-items:center;background:var(--tom);color:#fff;padding:24px}
-.lock .box{width:min(360px,100%);text-align:center}
-.dots{display:flex;justify-content:center;gap:14px;margin:18px 0}
-.dots i{width:18px;height:18px;border-radius:50%;border:2px solid #fff}
-.dots i.f{background:#fff}
-.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.key{height:64px;border-radius:18px;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:26px;font-family:Jua,sans-serif}
-/* map */
-.area{margin-bottom:18px}
-.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
-.sk{display:flex;flex-direction:column;gap:6px;text-align:left;border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:12px}
-.sk b{font-weight:500}
-/* pizza game styles are injected by js/game.js */
-table{border-collapse:collapse;width:100%}
-th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.scroll{overflow-x:auto}
-.cc svg{width:100%;max-width:460px;display:block;margin:auto}
-input[type=range]{width:100%;accent-color:var(--tom);height:44px}
-.warn{background:var(--che2);border-radius:12px;padding:10px 12px;font-size:14px}
-@media(prefers-reduced-motion:no-preference){.pop{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.9);opacity:.4}100%{transform:none;opacity:1}}}
-.tbar{display:flex;gap:6px;flex-wrap:wrap}
-.tbar span{font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--line);color:var(--mute)}
-.tbar span.c{background:var(--tom);color:#fff}
-.tbar span.d{background:var(--bas2);color:var(--bas)}
-.plan{background:var(--che2);border-radius:12px;padding:10px 14px}
-.plan ol,.plan-ol{margin:6px 0 0 22px;padding:0}
-.plan-ol li{padding:3px 0;font-weight:700}
-.note{border-top:1px solid var(--line);padding:8px 0}
-.chip:disabled{cursor:default}
+:root{color-scheme:light dark}
+body{margin:0;font:18px/1.5 system-ui,"Noto Sans KR",sans-serif;background:light-dark(#fff8ee,#18110e);color:light-dark(#22160f,#f6ece4);display:grid;place-items:center;min-height:100vh}
+main{display:grid;gap:16px;padding:24px;width:min(480px,100%)}
+h1{margin:0 0 8px;font-size:28px}
+a{display:flex;align-items:center;gap:16px;padding:16px;border-radius:18px;text-decoration:none;color:#fff;font-weight:700;font-size:22px}
+a img{width:64px;height:64px;border-radius:14px}
+.m{background:#d23c22}.j{background:#2e7d4f}
 </style>
 </head>
 <body>
-<div id="app"><div class="lock"><div class="box"><h1>피자 수학 교실</h1><p>불러오는 중…</p></div></div></div>
-<script src="js/gen.js"></script>
-<script src="js/game.js"></script>
-<script src="js/app.js"></script>
-<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');</script>
+<main>
+<h1>피자 학습 앱</h1>
+<a class="m" href="math/"><img src="math/icons/icon-192.png" alt="">피자 수학 교실</a>
+<a class="j" href="minha/"><img src="minha/icons/icon-192.png" alt="">피자 수학 교실 주니어 (민하)</a>
+</main>
+<script>navigator.serviceWorker?.getRegistrations?.().then(rs => rs.forEach(r => { if (new URL(r.scope).pathname.replace(/\/$/, '') === location.pathname.replace(/\/(index\.html)?$/, '')) r.unregister(); }));</script>
 </body>
 </html>

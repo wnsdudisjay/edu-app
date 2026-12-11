@@ -84,7 +84,7 @@ function start(data, pushLocal) {
 
 /* ---------------- backup ---------------- */
 const backupCode = () => btoa(unescape(encodeURIComponent(JSON.stringify(S))));
-const readCode = t => { const o = JSON.parse(decodeURIComponent(escape(atob(String(t).replace(/\s+/g, ''))))); if (!o || !o.v) throw 0; return o; };
+const readCode = t => { const o = JSON.parse(decodeURIComponent(escape(atob(String(t).replace(/\s+/g, ''))))); if (!o || !o.v) throw 0; if (o.app) throw 'other'; return o; };
 function copyBackup() {
   const code = backupCode(), done = () => { S.lastBk = dk(); save(); toast('복사했어요. 보호자에게 메신저로 보내 주세요'); if (view === 'home' && !SESSION) shell(); };
   const fallback = () => sheet(`<div class="stack"><h2>백업 코드</h2><p class="small">아래 코드를 길게 눌러 전체 선택한 뒤 복사해서 보호자에게 보내 주세요.</p><textarea rows="6" readonly style="font-size:12px">${esc(code)}</textarea><button class="btn" data-close>닫기</button></div>`, d => { const t = d.querySelector('textarea'); t.focus(); t.select(); S.lastBk = dk(); save(); });
@@ -233,7 +233,7 @@ function renderSetup() {
   <p id="s-err" class="small" style="color:var(--tom)"></p><button class="btn" id="s-go">저장하고 시작</button></div>
   <div class="card stack" style="max-width:560px;margin:16px auto 0"><h3>예전 앱의 기록이 있나요?</h3><p class="small mute">예전 앱에서 "오늘 기록 보내기"나 관리자 &gt; 백업 코드 복사로 받은 코드를 붙여 넣거나, 백업 파일을 고르세요. 이름, 암호, PIN, 학습 기록, 코인, 피자 가게가 모두 그대로 옮겨져요.</p>
   <textarea id="s-bk" rows="3" placeholder="백업 코드를 붙여 넣기" style="font-size:12px"></textarea><div class="row"><button class="btn g" id="s-restore">기록 가져오기</button><label class="btn alt" style="display:inline-block">백업 파일 고르기<input type="file" id="s-file" accept=".json,.txt,application/json,text/plain" hidden></label></div><p id="s-bkerr" class="small" style="color:var(--tom)"></p></div></main>`;
-  const restore = t => { try { const o = readCode(t); if (!o.setup) throw 0; S = Object.assign(fresh(), o, { resetTok: RESET }); for (const x of SK) sk(x.id); PizzaGame.normalize(); save(); toast('기록을 가져왔어요'); route(); } catch { $('#s-bkerr').textContent = '코드가 올바르지 않아요. 전체를 빠짐없이 복사했는지 확인해 주세요.'; } };
+  const restore = t => { try { const o = readCode(t); if (!o.setup) throw 0; S = Object.assign(fresh(), o, { resetTok: RESET }); for (const x of SK) sk(x.id); PizzaGame.normalize(); save(); toast('기록을 가져왔어요'); route(); } catch (er) { $('#s-bkerr').textContent = er === 'other' ? '주니어 앱의 백업 코드예요. 주니어 앱에 넣어 주세요.' : '코드가 올바르지 않아요. 전체를 빠짐없이 복사했는지 확인해 주세요.'; } };
   $('#s-restore').onclick = () => restore($('#s-bk').value);
   $('#s-file').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(restore); };
   $('#s-go').onclick = () => {
