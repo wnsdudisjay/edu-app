@@ -34,3 +34,15 @@
 
 `main`에 올라가면 GitHub Pages가 1~2분 안에 다시 배포해요. 기기는 다음에 앱을 열 때 새 버전을 받아요.
 학습 기록을 모든 기기에서 한 번 지우려면 각 앱 `js/app.js`의 `RESET` 값을 바꿔요.
+
+## 학습 현황 읽기 (Claude용, 읽기 전용)
+
+`tools/read_progress.py`가 Firebase에서 수학 앱 기록을 읽어 요약해요 (표준 라이브러리만 사용).
+
+1. Firebase 콘솔 > Authentication > 사용자 > 사용자 추가: 이메일 `claude-reader@example.com`, 비밀번호는 새로 정하기.
+2. Firestore > 규칙: `firestore.rules` 내용으로 게시 (이 계정은 `users/*/apps/*` 읽기만 가능, 쓰기 불가).
+3. Claude 클라우드 환경 변수: `EDUAPP_READER_EMAIL=claude-reader@example.com`, `EDUAPP_READER_PASSWORD=<비밀번호>`. 새 세션부터 적용돼요.
+
+실행: `python3 tools/read_progress.py` (요약 마크다운), `--json` (요약 JSON), `--raw` (저장된 전체 상태), `--file <파일>` (백업 코드나 JSON 파일).
+
+요약 필드: 최근 14일 날짜별 모드·분·문제·정답·힌트·완료·검산 잘못 고름, 틀린 이유 합계, 단원별 숙련도(0~4: 시작 전, 시도함, 익숙함, 능숙함, 마스터)·난이도·시도·정답률·마지막 날짜, 복습 대기 수와 단원, 최근 생각 노트(핵심 아이디어, 자기평가, 전략, 맞힘), 이번 주 집중 단원, 코인, 연속 출석, 가게 단계.
