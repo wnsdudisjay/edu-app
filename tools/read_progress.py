@@ -74,7 +74,7 @@ def summarise(S, days=14):
             'recent_days': rows, 'error_types_recent': {ERR.get(k, k): v for k, v in errs.most_common()},
             'skills': skills, 'reviews_open': len(S.get('reviews') or []), 'reviews_due': len(due),
             'review_skills': Counter(r.get('sk') for r in S.get('reviews') or []).most_common(),
-            'think_notes_recent': [{'date': n.get('d'), 'skill': names.get(n.get('sk'), ('', n.get('sk')))[1], 'idea': n.get('txt'), 'rate': n.get('rate'), 'rate_auto': bool(n.get('auto')), 'keywords': n.get('kw'), 'voice': bool(n.get('voice')), 'strategy': n.get('strat'), 'solved': n.get('ok')} for n in notes],
+            'think_notes_recent': [{'date': n.get('d'), 'skill': names.get(n.get('sk'), ('', n.get('sk')))[1], 'idea': n.get('txt'), 'rate': n.get('rate'), 'rate_auto': bool(n.get('auto')), 'keywords': n.get('kw'), 'voice': bool(n.get('voice')), 'chips': n.get('sb'), 'strategy': n.get('strat'), 'solved': n.get('ok')} for n in notes],
             'voice_notes_recent': [{'date': v.get('d'), 'skill': names.get(v.get('sk'), ('', v.get('sk')))[1], 'text': v.get('txt'), 'spoken': v.get('spoke'), 'keywords_hit': v.get('hit'), 'keywords_missed': v.get('miss'), 'solved': v.get('ok')} for v in (S.get('voice') or [])[:14]],
             'week_focus': (S.get('week') or {}).get('focus'), 'game': {'stage': (S.get('biz') or {}).get('ph'), 'money': round((S.get('biz') or {}).get('money', 0)), 'rep': (S.get('biz') or {}).get('rep')}}
 
@@ -84,7 +84,7 @@ def markdown(x):
     out += [f"| {r['date']} | {r['mode']} | {r['min']} | {r['problems']} | {r['correct']} | {r['hints']} | {'O' if r['done'] else ''} | {r['wrong_checks']} |" for r in x['recent_days']] or ['| 없음 | | | | | | | |']
     out += ['', '## 틀린 이유 (최근)', ', '.join(f'{k} {v}' for k, v in x['error_types_recent'].items()) or '없음', '', '## 단원 (약한 순)', '| 단원 | 숙련도 | 난이도 | 시도 | 정답률 | 마지막 |', '|---|---|---|---|---|---|']
     out += [f"| {s['name']} | {s['level_name']} | L{s['difficulty']} | {s['attempts']} | {'' if s['acc'] is None else str(s['acc']) + '%'} | {s['last']} |" for s in x['skills']]
-    out += ['', '## 최근 생각 노트'] + [f"- {n['date']} {n['skill']}: {n['idea']} ({'핵심어 ' + '/'.join(map(str, n['keywords'])) if n['keywords'] else '자기평가 ' + str(n['rate'])}, {'맞힘' if n['solved'] else '틀림'})" for n in x['think_notes_recent']]
+    out += ['', '## 최근 생각 노트'] + [f"- {n['date']} {n['skill']}: {n['idea']} ({('칩 ' + str(n['chips']['ok']) + '/' + str(n['chips']['of']) + (', 직접 쓴 칸 ' + str(n['chips']['typedOk']) + '/' + str(n['chips']['typed']) if n['chips']['typed'] else '')) if n.get('chips') else ('핵심어 ' + '/'.join(map(str, n['keywords'])) if n['keywords'] else '자기평가 ' + str(n['rate']))}, {'맞힘' if n['solved'] else '틀림'})" for n in x['think_notes_recent']]
     out += ['', '## 말로 설명하기 (하루 1문제)'] + [f"- {v['date']} {v['skill']} ({'말함' if v['spoken'] else '입력'}, 핵심어 {len(v['keywords_hit'] or [])}/{len(v['keywords_hit'] or []) + len(v['keywords_missed'] or [])}{', 빠짐: ' + ', '.join(v['keywords_missed']) if v['keywords_missed'] else ''}): {v['text']}" for v in x['voice_notes_recent']] or ['- 아직 없음']
     return '\n'.join(out)
 

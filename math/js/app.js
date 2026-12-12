@@ -515,6 +515,62 @@ function micToggle(lang) {
   r.onend = () => { REC = null; if ($('#mic')) $('#mic').textContent = '🎤 말하기'; P && (P.spoke = true); };
   try { r.start(); if (btn) btn.textContent = '■ 그만 말하기'; } catch { REC = null; }
 }
+
+/* sentence builder for the look-back step: the key idea as an English sentence with 2-3 blanks.
+   Each blank: [correct, wrong, wrong]. After 2 all-correct in a row, one more blank is typed instead of tapped. */
+const SB = {
+  g_circle: ['First check whether you are given the {0}. Circumference = π × {1}, and area = π × {2}.', ['radius or diameter', 'area or perimeter', 'height or width'], ['diameter', 'radius', 'area'], ['radius × radius', 'diameter × diameter', '2 × radius']],
+  g_quarter: ['Shaded part = {0}. A quarter circle is {1} of a full circle.', ['whole shape − empty part', 'whole shape + empty part', 'empty part − whole shape'], ['1/4', '1/2', '1/3']],
+  g_volume: ['First make the units match: 1 L = {0} cm³. Height = {1}.', ['1000', '100', '10'], ['volume ÷ base area', 'base area ÷ volume', 'volume × base area']],
+  g_angles: ['In an isosceles triangle the two {0} are equal. Angles on a straight line, and angles in a triangle, add up to {1}.', ['base angles', 'top angles', 'outside angles'], ['180°', '360°', '90°']],
+  g_area_sub: ['Path area = {0}. The path is on both sides, so take {1} off the length and off the breadth.', ['whole − inner', 'inner − whole', 'whole + inner'], ['2 × width', '1 × width', '4 × width']],
+  r_one_changes: ['Make the units of the person who {0} the same before and after. Then the change in the other person\'s units is the {1}.', ['did not change', 'changed', 'has more'], ['amount that changed', 'total amount', 'new ratio']],
+  r_const_total: ['The {0} stays the same, so make both ratios add up to the same number of units. One person\'s unit difference is the {1}.', ['total', 'difference', 'first amount'], ['amount given', 'total', 'ratio']],
+  f_fraction: ['Ask "a fraction of {0}?". Draw the {1} as a new bar, or work {2} from the last amount.', ['what', 'how many', 'when'], ['remaining part', 'whole amount', 'first part'], ['backward', 'forward', 'sideways']],
+  p_successive: ['The second percentage is taken from the {0}. Multiply in turn: price × {1}.', ['new price', 'original price', 'discount'], ['0.9 × 0.8', '0.1 × 0.2', '0.7']],
+  s_speed: ['Distance = {0}. Average speed = {1}.', ['speed × time', 'speed ÷ time', 'time ÷ speed'], ['total distance ÷ total time', '(speed 1 + speed 2) ÷ 2', 'total time ÷ total distance']],
+  a_consecutive: ['Sum ÷ how many = the {0}. Then step down by the {1} to reach the smallest.', ['middle number', 'smallest number', 'largest number'], ['gap', 'sum', 'average']],
+  a_pattern: ['nth term = first term + increase × {0}, because it grows {1} than n.', ['(n − 1)', 'n', '(n + 1)'], ['one time fewer', 'one time more', 'two times more']],
+  a_recur: ['Split by the {0}: ways(n) = ways(n − 1) + {1}. Fill a table from the {2}.', ['last step', 'first step', 'middle step'], ['ways(n − 2)', 'ways(n + 1)', 'ways(n − 1) × 2'], ['small cases', 'big cases', 'answer']],
+  c_rect: ['A rectangle = choose {0} and 2 horizontal lines. There is {1} than there are squares in a row.', ['2 vertical lines', '1 vertical line', '4 corners'], ['one more line', 'one less line', 'the same number of lines']],
+  c_digits: ['Split into 1-digit, 2-digit and 3-digit {0}. How many numbers in a range = last − first {1}.', ['ranges', 'pairs', 'patterns'], ['+ 1', '− 1', '× 2']],
+  c_clock: ['The minute hand moves {0} per minute and the hour hand moves {1} per minute. If the angle is over 180°, use {2} minus it.', ['6°', '30°', '1°'], ['0.5°', '6°', '30°'], ['360°', '180°', '90°']],
+  c_incl: ['Use a Venn diagram: A + B − {0}. "Both" means multiples of the {1}.', ['both', 'neither', 'A'], ['LCM', 'HCF', 'sum']],
+  c_digit_sum: ['Fix the digits from the {0} (it cannot be {1}), then count the rest {2}.', ['first digit', 'last digit', 'middle digit'], ['0', '9', '1'], ['systematically', 'randomly', 'by guessing']],
+  h_chicken: ['{0} they are all one kind. The gap from the real total ÷ the change from {1} = the number of the other kind.', ['Assume', 'Guess', 'Count'], ['swapping one animal', 'adding one leg', 'the total animals']],
+  h_product: ['Multiply all three equations: each letter appears {0}, so you get (A × B × C)². Then take the {1}.', ['twice', 'once', 'three times'], ['square root', 'square', 'half']],
+  n_units: ['The last digit repeats in a {0}. Use the {1} of power ÷ cycle length; remainder 0 means the {2} one in the cycle.', ['cycle', 'straight line', 'ratio'], ['remainder', 'quotient', 'product'], ['last', 'first', 'middle']],
+  n_lcm: ['When every remainder is (divisor − 1), adding {0} makes a common multiple, so the answer = {1}.', ['1', 'the remainder', 'the divisor'], ['LCM − 1', 'LCM + 1', 'HCF − 1']],
+  n_factors: ['The biggest equal pieces with nothing left over = {0}. Meeting again at the same time = {1}.', ['HCF', 'LCM', 'product'], ['LCM', 'HCF', 'sum']],
+  n_trailing: ['Each zero at the end needs one {0}. There are fewer 5s, so count the {1}: n ÷ 5 + n ÷ 25 + …', ['2 × 5', '2 × 2', '1 × 10'], ['5s', '2s', '10s']],
+  d_average: ['Turn averages into totals: total = {0}. Add or subtract the {1}, then divide again if needed.', ['average × how many', 'average ÷ how many', 'average + how many'], ['totals', 'averages', 'numbers of people']]
+};
+const sbNorm = t => String(t || '').toLowerCase().replace(/[−–—]/g, '-').replace(/[x*]/g, '×').replace(/\//g, '÷').replace(/[\s()°.]/g, '').replace(/^\+/, '+');
+const sbTypedOk = (typed, right) => { const a = sbNorm(typed), b = sbNorm(right); if (!a) return false; if (a === b) return true; const words = right.toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4); return words.length ? words.every(w => typed.toLowerCase().includes(w)) : false; };
+function sbStart() {
+  const d = SB[P.t.sk], th = tlOf(P.t.sk), nb = d.length - 1, typed = Math.min(nb, Math.floor((th.sb || 0) / 2));
+  const r = rng((P.t.seed || 1) * 3 + 5);
+  P.sb = { pick: Array(nb).fill(null), typed, opts: d.slice(1).map(o => { const a = o.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }) };
+  sbDraw();
+}
+function sbDraw(done) {
+  const d = SB[P.t.sk], B = P.sb, isTyped = i => i < B.typed;
+  const slot = i => { if (done) { const ok = B.res[i]; return `<b style="color:${ok ? 'var(--bas)' : 'var(--tom)'}">${esc(ok ? (isTyped(i) ? B.pick[i] : d[i + 1][0]) : d[i + 1][0])}</b>${ok ? ' ✓' : ` <s class="small mute">${esc(B.pick[i] || '?')}</s>`}`; }
+    return isTyped(i) ? `<input type="text" data-sbt="${i}" value="${esc(B.pick[i] || '')}" style="display:inline-block;width:11em;padding:4px 8px" autocomplete="off" placeholder="직접 쓰기">` : `<span class="badge" style="min-width:6em;font-size:16px;${B.pick[i] ? 'background:var(--che2)' : 'opacity:.6'}">${esc(B.pick[i] || `빈칸 ${i + 1}`)}</span>`; };
+  const sent = d[0].replace(/\{(\d)\}/g, (_, i) => slot(+i));
+  const rows = done ? '' : B.opts.map((o, i) => isTyped(i) ? '' : `<div class="row" style="gap:6px;margin-top:6px"><span class="small mute">빈칸 ${i + 1}</span>${o.map(x => `<button class="chip ${B.pick[i] === x ? 'ok' : ''}" data-sbc="${i}" data-sbv="${esc(x)}">${esc(x)}</button>`).join('')}</div>`).join('');
+  const head = done ? '' : `<b>4. 돌아보기 · 핵심 문장 만들기</b><p class="small">빈칸에 맞는 말을 골라 이 문제의 핵심 문장을 완성해요.${B.typed ? ` 잘하고 있어서 ${B.typed}칸은 직접 써요.` : ''}</p>`;
+  const html = `${head}<p style="font-size:17px;line-height:2">${sent}</p>${rows}${done ? `<p class="small mute" style="margin-top:6px">선생님의 핵심 정리: ${esc(TH[P.t.sk].key)}</p><div class="row" style="margin-top:10px"><button class="btn g" data-act="sbnext">다음</button></div>` : `<div class="row" style="margin-top:10px"><button class="btn g" data-act="sbcheck">확인</button></div>`}`;
+  const box = $('#fb .fb'); if (B.drawn && !done && box) box.innerHTML = html; else fb(done ? 'ok' : 'hint', html); B.drawn = true;
+}
+function sbCheck() {
+  const d = SB[P.t.sk], B = P.sb; document.querySelectorAll('[data-sbt]').forEach(e => B.pick[+e.dataset.sbt] = e.value.trim());
+  if (B.pick.some(x => !x)) return toast('빈칸을 모두 채워 주세요');
+  B.res = B.pick.map((x, i) => i < B.typed ? sbTypedOk(x, d[i + 1][0]) : x === d[i + 1][0]);
+  const wrong = B.res.filter(r => !r).length, th = tlOf(P.t.sk); th.sb = wrong ? 0 : (th.sb || 0) + 1;
+  P.idea = d[0].replace(/\{(\d)\}/g, (_, i) => B.res[+i] && i < B.typed ? B.pick[+i] : d[+i + 1][0]); P.sbRate = wrong === 0 ? 2 : wrong === 1 ? 1 : 0;
+  sbDraw(true);
+}
 const voiceToday = () => (S.voice || []).some(v => v.d === dk());
 const TH = {
   g_circle: { best: ['rule', 'split'], bad: ['suppose', 'pattern', 'backward'], cue: '원이나 반원이 나오고, 지름이나 반지름으로 둘레나 넓이를 물어요.', key: '먼저 지름인지 반지름인지 확인해요. 둘레 = π × 지름, 넓이 = π × 반지름 × 반지름. 반원 둘레는 곡선 + 지름.' },
@@ -618,6 +674,7 @@ function lookBack() {
   if (!P || !P.think) return nextTask();
   if ($('#tbar')) $('#tbar').innerHTML = thinkBar('look');
   P.look = true; P.voice = !voiceToday() && !PREVIEW;
+  if (!P.voice && SB[P.t.sk]) return sbStart();
   const mic = SR ? `<button class="btn ${P.voice ? '' : 'alt'}" id="mic" data-act="mic">🎤 말하기</button><select id="miclang" style="max-width:120px"><option value="en-US">English</option><option value="ko-KR">한국어</option></select>` : '';
   const ask = P.voice
     ? `<b>4. 돌아보기 · 오늘의 말로 설명하기</b><p>선생님에게 설명하듯 <b>어떻게 풀었는지</b> 소리 내어 말해 봐요. 무엇을 먼저 구했는지, 왜 그 방법인지 말하면 좋아요. 영어로 해 보면 더 좋아요. (하루 한 번, 코인 +5)</p>${SR ? '' : '<p class="small mute">이 기기에서는 앱 음성 인식이 안 돼요. 키보드의 마이크 버튼으로 말해서 넣어도 돼요.</p>'}`
@@ -636,7 +693,7 @@ function keyIdea() {
 function rateIdea(r) {
   if (!P || !P.idea || P.rated) return; P.rated = true;
   const k = P.kw || kwCheck(P.t.sk, P.idea), id = 'n' + Date.now().toString(36);
-  S.notes.unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, rate: r, auto: true, kw: [k.n, k.of], voice: !!P.voice, strat: P.think.strat, ok: !!P.okAns }); S.notes = S.notes.slice(0, 300);
+  S.notes.unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, rate: r, auto: true, kw: P.sb ? null : [k.n, k.of], sb: P.sb?.res ? { ok: P.sb.res.filter(Boolean).length, of: P.sb.res.length, typed: P.sb.typed, typedOk: P.sb.res.slice(0, P.sb.typed).filter(Boolean).length } : null, voice: !!P.voice, strat: P.think.strat, ok: !!P.okAns }); S.notes = S.notes.slice(0, 300);
   if (P.voice) { (S.voice = S.voice || []).unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, spoke: !!P.spoke, hit: k.words.filter((w, i) => k.hit[i]), miss: k.words.filter((w, i) => !k.hit[i]), ok: !!P.okAns }); S.voice = S.voice.slice(0, 120); addCoins(5, '말로 설명하기'); }
   save();
   const msg = ['선생님 문장을 소리 내어 읽고, 내 말로 다시 한 번 말해 봐요. 생각 노트에 저장했어요.', '빠진 부분을 연습장에 한 줄 더 적어 봐요. 생각 노트에 저장했어요.', '핵심을 잡았어요! 생각 노트에 저장했어요.'][r];
@@ -886,6 +943,7 @@ document.addEventListener('click', e => {
   if (d.free) { const id = d.free; if (id === 'a_wp') return startFree(Array.from({ length: 3 }, () => ({ t: 'wp', seed: seed() })), 'free'); return startFree(Array.from({ length: 5 }, () => ({ t: 'p', sk: id, ctx: 'free', seed: seed(), d: sk(id).d })), 'free'); }
   if (d.ask != null) return onAsk(+d.ask);
   if (d.chk != null) return onStep(+d.chk);
+  if (d.sbc != null && P?.sb) { document.querySelectorAll('[data-sbt]').forEach(e => P.sb.pick[+e.dataset.sbt] = e.value); P.sb.pick[+d.sbc] = d.sbv; return sbDraw(); }
   if (d.ck != null) { P.checks[+d.ck] = !P.checks[+d.ck]; b.classList.toggle('ok', P.checks[+d.ck]); return updSubmit(); }
   if (d.sub) return onSubmit(d.sub);
   if (d.err) return recordErr(d.err);
@@ -910,6 +968,8 @@ document.addEventListener('click', e => {
     case 'tsolve': return thSolve();
     case 'look': return lookBack();
     case 'kidea': return keyIdea();
+    case 'sbcheck': return sbCheck();
+    case 'sbnext': return rateIdea(P.sbRate);
     case 'kidok': return rateIdea(autoRate(P.kw || kwCheck(P.t.sk, P.idea)));
     case 'mic': return micToggle($('#miclang')?.value);
     case 'spnext': SP.i++; return drawSprint();
