@@ -151,7 +151,11 @@ function updateSkill(id, res, ctx) {
   if (s.lv > before) { addCoins(10, `${SKM[id].name} ${LV[s.lv]}`); }
 }
 function weekFocus() {
-  const wk = weekKey(); const f = S.week.focus.filter(id => sk(id).lv < 3);
+  // weak = tried 4+ times with under 70% correct: these go to the front even mid-week and even at a high level
+  const weak = SK.filter(s => sk(s.id).n >= 4 && sk(s.id).c / sk(s.id).n < 0.7).sort((a, b) => sk(a.id).c / sk(a.id).n - sk(b.id).c / sk(b.id).n).map(s => s.id);
+  const wk = weekKey(); let f = S.week.focus.filter(id => sk(id).lv < 3 || weak.includes(id));
+  const add = weak.filter(id => !f.includes(id)).slice(0, 3);
+  if (add.length) { f = [...add, ...f.filter(id => weak.includes(id)), ...f.filter(id => !weak.includes(id))].filter((id, i, a) => a.indexOf(id) === i).slice(0, 3); S.week = { k: wk, focus: f }; save(); }
   if (S.week.k !== wk || f.length < 3) {
     const score = s => s.pri * 2 + (3 - sk(s.id).lv);
     const cand = SK.filter(s => sk(s.id).lv < 3 && !f.includes(s.id)).sort((a, b) => score(b) - score(a));
@@ -183,7 +187,8 @@ function buildTasks(mode, extOnly) {
   const known = SK.filter(s => sk(s.id).lv >= 2 && s.id !== 'a_wp' && !focus.includes(s.id)).map(s => s.id);
   const P = (id, ctx, dd) => ({ t: 'p', sk: id, ctx, seed: seed(), d: Math.max(1, Math.min(4, dd ?? sk(id).d)) });
   if (!extOnly) {
-    const due = dueReviews().slice(0, 3); due.forEach(r => t.push({ t: 'rv', rid: r.id }));
+    const per = {}, due = dueReviews().sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0).filter(r => (per[r.sk] = (per[r.sk] || 0) + 1) <= 2).slice(0, 6); // up to 6 a day, at most 2 per skill
+    due.forEach(r => t.push({ t: 'rv', rid: r.id }));
     while (t.length < 3 && known.length) t.push(P(pick(known), 'warm'));
     const unseen = focus.map(id => SKM[id].card).find(c => c && !S.seen[c]); if (unseen) t.push({ t: 'card', id: unseen });
     if ([1, 3, 5].includes(pk(dk()).getDay())) t.push({ t: 'sprint', seed: seed() });
