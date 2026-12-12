@@ -115,6 +115,7 @@ function mergeState(a, b) { // a = current, b = incoming; newer one leads, nothi
   const grad = new Set([...(a.gradIds || []), ...(b.gradIds || [])]); m.gradIds = [...grad];
   const rv = new Map(); [...(old.reviews || []), ...(nw.reviews || [])].forEach(r => rv.set(r.id, r)); m.reviews = [...rv.values()].filter(r => !grad.has(r.id));
   m.words = [...new Set([...(a.words || []), ...(b.words || [])])];
+  const vc = new Map(); [...(old.voice || []), ...(nw.voice || [])].forEach(x => vc.set(x.id, x)); m.voice = [...vc.values()].sort((x, y) => x.id < y.id ? 1 : -1).slice(0, 120);
   const nt = new Map(); [...(old.notes || []), ...(nw.notes || [])].forEach(x => nt.set(x.id, x)); m.notes = [...nt.values()].sort((x, y) => x.id < y.id ? 1 : -1).slice(0, 300); m.seen = Object.assign({}, old.seen, nw.seen);
   m.biz = PizzaGame.mergeBiz(old.biz, nw.biz, m.biz);
   // coins: keep the leader's balance and add ledger entries only the other device has (earned or spent there)
@@ -471,6 +472,50 @@ const STRAT = {
   guess: ['어림하고 확인하기', 'Guess and check', '값을 넣어 보고 결과를 보며 고쳐 가요.']
 };
 // best = strategies the model solution uses; ok = also fine; bad = clearly poor fits (used as distractors)
+
+/* key words of each skill's key idea (Korean or English), used to check a typed or spoken explanation */
+const KW = {
+  g_circle: [['(?<!반)지름', 'diameter'], ['반지름', 'radius'], ['둘레', 'circumference', 'perimeter'], ['넓이', 'area'], ['π', '파이', '\\bpi\\b', '22/7']],
+  g_quarter: [['색칠', 'shaded'], ['전체', 'whole', 'total', 'square', '정사각형'], ['빼', 'minus', 'subtract', '−', '-'], ['1/4', '사분원', 'quarter']],
+  g_volume: [['단위', 'unit', 'convert', '바꿔', '바꾸'], ['1000'], ['밑넓이', 'base area', 'base'], ['높이', 'height'], ['부피', 'volume']],
+  g_angles: [['이등변', 'isosceles'], ['밑각', 'base angle', '같', 'equal', 'same'], ['180']],
+  g_area_sub: [['전체', 'whole', 'total', 'outer'], ['안쪽', 'inner', 'inside'], ['빼', 'minus', 'subtract'], ['폭', 'width', 'path'], ['2배', '× ?2', 'x ?2', 'twice', 'two sides', '양쪽', 'both sides']],
+  r_one_changes: [['변하지 않', '그대로', 'unchanged', 'same', 'stays', "doesn't change", 'does not change'], ['단위', 'unit'], ['같게', '맞춰', 'match', 'equal', 'make .* same'], ['차이', 'difference']],
+  r_const_total: [['합', 'total', 'sum'], ['그대로', 'unchanged', 'same', 'constant'], ['단위', 'unit'], ['차이', 'difference']],
+  f_fraction: [['무엇의', 'of what', '나머지', 'remaining', 'rest', 'left'], ['막대', 'bar', 'model'], ['거꾸로', 'backward', 'work back', 'reverse']],
+  p_successive: [['바뀐 가격', 'new price', '새 가격', 'after the first', '기준'], ['곱', 'multiply', '×'], ['한꺼번에', 'add the percent', 'not add', '더하면 안', 'cannot add', "can't add"]],
+  s_speed: [['거리', 'distance'], ['속력', 'speed'], ['시간', 'time'], ['전체', 'total', 'whole'], ['표', 'table']],
+  a_consecutive: [['합', 'sum', 'total'], ['개수', 'how many', 'number of'], ['가운데', 'middle'], ['간격', 'gap', 'step', 'difference']],
+  a_pattern: [['처음', 'first', 'start'], ['늘어', 'increase', 'add', 'grows'], ['n ?− ?1', 'n ?- ?1', 'n minus 1', '한 번 적', 'one less']],
+  a_recur: [['마지막', 'last'], ['n ?− ?1', 'n ?- ?1'], ['n ?− ?2', 'n ?- ?2'], ['더', 'add', 'plus', 'sum'], ['표', 'table', 'small', '작은']],
+  c_rect: [['세로선', 'vertical'], ['가로선', 'horizontal'], ['2개', 'two', '2 lines'], ['선', 'line'], ['크기', 'size']],
+  c_digits: [['구간', 'range', 'group', 'section'], ['한 자리', '두 자리', 'digit'], ['끝 ?− ?시작 ?\\+ ?1', 'last ?- ?first ?\\+ ?1', '\\+ ?1', 'plus 1', 'add 1', 'add one']],
+  c_clock: [['분침', 'minute hand'], ['시침', 'hour hand'], ['6°|6도|6 degree'], ['0\\.5|30°|30도|30 degree|half'], ['360']],
+  c_incl: [['벤', 'venn'], ['둘 다', 'both', 'overlap', '겹'], ['빼', 'minus', 'subtract'], ['최소공배수', 'lcm', 'common multiple']],
+  c_digit_sum: [['앞자리', 'first digit', 'leading', 'front'], ['0은', 'zero', 'not 0', '0 can'], ['체계', 'systematic', 'list', 'case', '차례']],
+  h_chicken: [['가정', 'assume', 'suppose', 'all'], ['차이', 'difference'], ['나누', '÷', 'divide'], ['바꿀', 'replace', 'swap', 'change']],
+  h_product: [['곱', 'multiply', 'product'], ['두 번', 'twice', 'square', '제곱'], ['제곱근', 'square root', 'root']],
+  n_units: [['일의 자리', 'last digit', 'units digit', 'ones digit'], ['주기', 'cycle', 'repeat', 'pattern'], ['나머지', 'remainder'], ['나머지가 0|0이면|마지막', 'zero', 'last one']],
+  n_lcm: [['나머지', 'remainder'], ['1 ?을 ?더|\\+ ?1|plus 1|add 1|one more|one less|− ?1|- ?1|minus 1'], ['최소공배수', 'lcm', 'common multiple']],
+  n_factors: [['최대공약수', 'hcf', 'gcd', 'highest common factor'], ['최소공배수', 'lcm', 'lowest common multiple'], ['나누', 'divide', 'split', '만나', 'meet']],
+  n_trailing: [['2 ?× ?5', '2 and 5', '2x5', '10'], ['5의 개수', 'count .*5', 'fives', 'number of 5'], ['25', '÷ ?5', 'divide by 5']],
+  d_average: [['합', 'sum', 'total'], ['평균 ?× ?개수', 'average ?× ?number', 'times the number', 'multiply'], ['빼', 'subtract', 'minus', '더하', 'add']]
+};
+const kwCheck = (sk, txt) => { const t = String(txt || '').toLowerCase(), g = KW[sk] || []; const hit = g.map(alts => alts.some(a => new RegExp(a, 'i').test(t))); return { hit, n: hit.filter(Boolean).length, of: g.length, words: g.map(a => a[0].split('|')[0].replace(/ \?/g, ' ').replace(/\\/g, '').replace(/^\(\?<!.\)/, '')) }; };
+const autoRate = k => !k.of ? 1 : k.n / k.of >= 0.6 ? 2 : k.n / k.of >= 0.3 ? 1 : 0;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let REC = null;
+function micToggle(lang) {
+  const box = $('#kidea'), btn = $('#mic'); if (!box || !SR) return;
+  if (REC) { REC.stop(); return; }
+  const r = REC = new SR(); r.lang = lang || 'en-US'; r.interimResults = true; r.continuous = true;
+  const base = box.value ? box.value.trim() + ' ' : ''; let fin = '';
+  r.onresult = e => { let tmp = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) fin += x[0].transcript + ' '; else tmp += x[0].transcript; } box.value = (base + fin + tmp).trim(); };
+  r.onerror = e => { toast(e.error === 'not-allowed' ? '마이크를 쓸 수 있게 허락해 주세요' : e.error === 'network' ? '음성 인식은 인터넷이 필요해요' : e.error === 'no-speech' ? '소리가 안 들렸어요. 다시 눌러 말해 봐요' : '음성 인식이 멈췄어요'); };
+  r.onend = () => { REC = null; if ($('#mic')) $('#mic').textContent = '🎤 말하기'; P && (P.spoke = true); };
+  try { r.start(); if (btn) btn.textContent = '■ 그만 말하기'; } catch { REC = null; }
+}
+const voiceToday = () => (S.voice || []).some(v => v.d === dk());
 const TH = {
   g_circle: { best: ['rule', 'split'], bad: ['suppose', 'pattern', 'backward'], cue: '원이나 반원이 나오고, 지름이나 반지름으로 둘레나 넓이를 물어요.', key: '먼저 지름인지 반지름인지 확인해요. 둘레 = π × 지름, 넓이 = π × 반지름 × 반지름. 반원 둘레는 곡선 + 지름.' },
   g_quarter: { best: ['complement', 'split'], bad: ['suppose', 'pattern', 'guess'], cue: '색칠한 부분이 정사각형과 사분원이 겹친 모양이에요.', key: '색칠한 부분 = 전체 도형 − 빈 부분. 사분원은 원의 1/4이니 1/4을 꼭 곱해요.' },
@@ -572,18 +617,28 @@ const planBox = (th, prob) => `<div class="plan"><b>내 계획</b> · ${esc(STRA
 function lookBack() {
   if (!P || !P.think) return nextTask();
   if ($('#tbar')) $('#tbar').innerHTML = thinkBar('look');
-  P.look = true;
-  fb('hint', `<b>4. 돌아보기</b><p>이 문제의 <b>핵심 아이디어</b>를 한 문장으로 써 봐요. 다음에 비슷한 문제를 만나면 떠올릴 문장이에요. 한국어나 영어 모두 좋아요.</p><textarea id="kidea" rows="3" maxlength="240" placeholder="예: 먼저 ○○을 구하면 나머지가 풀린다. / The key is …"></textarea><div class="row" style="margin-top:8px"><button class="btn" data-act="kidea">다 썼어요</button>${P.think.tl >= 2 ? '<button class="btn alt" data-act="next">건너뛰기</button>' : ''}</div>`);
-  setTimeout(() => $('#kidea')?.focus({ preventScroll: true }), 50);
+  P.look = true; P.voice = !voiceToday() && !PREVIEW;
+  const mic = SR ? `<button class="btn ${P.voice ? '' : 'alt'}" id="mic" data-act="mic">🎤 말하기</button><select id="miclang" style="max-width:120px"><option value="en-US">English</option><option value="ko-KR">한국어</option></select>` : '';
+  const ask = P.voice
+    ? `<b>4. 돌아보기 · 오늘의 말로 설명하기</b><p>선생님에게 설명하듯 <b>어떻게 풀었는지</b> 소리 내어 말해 봐요. 무엇을 먼저 구했는지, 왜 그 방법인지 말하면 좋아요. 영어로 해 보면 더 좋아요. (하루 한 번, 코인 +5)</p>${SR ? '' : '<p class="small mute">이 기기에서는 앱 음성 인식이 안 돼요. 키보드의 마이크 버튼으로 말해서 넣어도 돼요.</p>'}`
+    : `<b>4. 돌아보기</b><p>이 문제의 <b>핵심 아이디어</b>를 한 문장으로 써 봐요. 키보드가 불편하면 🎤로 말해도 돼요. 한국어나 영어 모두 좋아요.</p>`;
+  fb('hint', `${ask}<textarea id="kidea" rows="3" maxlength="600" placeholder="예: First I found … because … / 먼저 ○○을 구하면 …"></textarea><div class="row" style="margin-top:8px">${mic}<button class="btn g" data-act="kidea">다 했어요</button>${P.think.tl >= 2 && !P.voice ? '<button class="btn alt" data-act="next">건너뛰기</button>' : ''}</div>`);
+  if (!SR) setTimeout(() => $('#kidea')?.focus({ preventScroll: true }), 50);
 }
 function keyIdea() {
-  const txt = ($('#kidea')?.value || '').trim(); if (txt.length < 6) { toast('조금만 더 써 볼까요? 6자 이상이요'); return; }
-  const cfg = TH[P.t.sk]; P.idea = txt;
-  fb('ok', `<b>내 문장</b><p>${esc(txt)}</p><b>선생님의 핵심 정리</b><p>${esc(cfg.key)}</p>${cfg.alt ? `<p class="small"><b>다른 방법: ${esc(cfg.alt.n)}</b> · ${esc(cfg.alt.how)}</p>` : ''}<p style="margin-top:8px"><b>내 문장과 비교하면?</b></p><div class="row"><button class="chip" data-rate="2">거의 같아요</button><button class="chip" data-rate="1">일부만 같아요</button><button class="chip" data-rate="0">달라요</button></div>`);
+  if (REC) REC.stop();
+  const txt = ($('#kidea')?.value || '').trim(), min = P.voice ? 15 : 6;
+  if (txt.length < min) { toast(P.voice ? '조금 더 말해 볼까요? 무엇을 먼저 구했는지부터요' : '조금만 더 써 볼까요? 6자 이상이요'); return; }
+  const cfg = TH[P.t.sk], k = kwCheck(P.t.sk, txt); P.idea = txt; P.kw = k;
+  const chips = k.of ? `<div class="row" style="gap:6px;margin-top:6px">${k.words.map((w, i) => `<span class="badge ${k.hit[i] ? 'lv3' : ''}">${k.hit[i] ? '✓' : '○'} ${esc(w)}</span>`).join('')}</div><p class="small mute">✓ 내 설명에 들어간 핵심어 · ○ 빠진 핵심어</p>` : '';
+  fb('ok', `<b>내 ${P.voice ? '설명' : '문장'}</b><p>${esc(txt)}</p><b>선생님의 핵심 정리</b><p>${esc(cfg.key)}</p>${cfg.alt ? `<p class="small"><b>다른 방법: ${esc(cfg.alt.n)}</b> · ${esc(cfg.alt.how)}</p>` : ''}${chips}<div class="row" style="margin-top:10px"><button class="btn g" data-act="kidok">확인했어요</button></div>`);
 }
 function rateIdea(r) {
   if (!P || !P.idea || P.rated) return; P.rated = true;
-  S.notes.unshift({ id: 'n' + Date.now().toString(36), d: dk(), sk: P.t.sk, txt: P.idea, rate: r, strat: P.think.strat, ok: !!P.okAns }); S.notes = S.notes.slice(0, 300); save();
+  const k = P.kw || kwCheck(P.t.sk, P.idea), id = 'n' + Date.now().toString(36);
+  S.notes.unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, rate: r, auto: true, kw: [k.n, k.of], voice: !!P.voice, strat: P.think.strat, ok: !!P.okAns }); S.notes = S.notes.slice(0, 300);
+  if (P.voice) { (S.voice = S.voice || []).unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, spoke: !!P.spoke, hit: k.words.filter((w, i) => k.hit[i]), miss: k.words.filter((w, i) => !k.hit[i]), ok: !!P.okAns }); S.voice = S.voice.slice(0, 120); addCoins(5, '말로 설명하기'); }
+  save();
   const msg = ['선생님 문장을 소리 내어 읽고, 내 말로 다시 한 번 말해 봐요. 생각 노트에 저장했어요.', '빠진 부분을 연습장에 한 줄 더 적어 봐요. 생각 노트에 저장했어요.', '핵심을 잡았어요! 생각 노트에 저장했어요.'][r];
   fb('ok', `<b>${msg}</b><div class="row" style="margin-top:10px"><button class="btn g" data-act="next">다음</button></div>`);
 }
@@ -779,7 +834,7 @@ function thinkAdmin(rows) {
   const pct = (c, n) => n ? `${Math.round(c / n * 100)}% (${c}/${n})` : '-';
   const lv = Object.entries(S.think || {}).filter(([id]) => SKM[id] && TH[id]).map(([id, x]) => `<span class="badge" style="margin:2px">${esc(SKM[id].name)}: ${TL[x.tl]}</span>`).join('');
   return `<div class="card stack"><h3>생각 흐름 (최근 14일)</h3><table><tbody><tr><td>생각 4단계 문제</td><td class="n">${z.tn}개</td></tr><tr><td>방법 고르기, 첫 번에 맞힘</td><td class="n">${pct(z.sc + z.pc, z.sn + z.pn)}</td></tr><tr><td>풀이 순서 계획, 첫 번에 맞힘</td><td class="n">${pct(z.oc, z.on)}</td></tr><tr><td>틀린 풀이 찾기, 첫 번에 맞힘</td><td class="n">${pct(z.ec, z.en)}</td></tr></tbody></table>
-  ${lv ? `<div><div class="small mute">단원별 안내 단계 (잘하면 안내가 줄어요)</div>${lv}</div>` : ''}<div><b>생각 노트 (최근 8개)</b>${noteList(8)}</div>
+  ${lv ? `<div><div class="small mute">단원별 안내 단계 (잘하면 안내가 줄어요)</div>${lv}</div>` : ''}<div><b>생각 노트 (최근 8개)</b>${noteList(8)}</div>${(S.voice || []).length ? `<div><b>말로 설명하기 (최근 5개)</b>${S.voice.slice(0, 5).map(v => `<div class="small" style="padding:6px 0;border-bottom:1px dashed var(--line)">${v.d.slice(5)} · ${esc(SKM[v.sk]?.name || v.sk)} · 핵심어 ${v.hit.length}/${v.hit.length + v.miss.length}<br>${esc(v.txt)}</div>`).join('')}</div>` : ''}
   <p class="small mute">주 1회 10분: 생각 노트에서 하나를 골라 아이가 영어로 풀이를 설명하게 해 주세요. "왜 그 방법을 골랐어?", "다른 방법은?"을 물어보면 좋아요. NUS High 캠프는 풀이 이유를 말로 설명하는 힘을 봐요.</p></div>`;
 }
 function cloudCard() {
@@ -855,6 +910,8 @@ document.addEventListener('click', e => {
     case 'tsolve': return thSolve();
     case 'look': return lookBack();
     case 'kidea': return keyIdea();
+    case 'kidok': return rateIdea(autoRate(P.kw || kwCheck(P.t.sk, P.idea)));
+    case 'mic': return micToggle($('#miclang')?.value);
     case 'spnext': SP.i++; return drawSprint();
     case 'exans': return errxAns();
     case 'strats': return stratBook();
