@@ -1,6 +1,6 @@
 // Offline support. Network first, so a new version on GitHub shows up as soon as the device is online;
 // the cached copy is used only when there is no connection.
-const CACHE = 'pizza-junior-v1';
+const CACHE = 'pizza-junior-v2';
 const CORE = ['./', 'index.html', 'js/gen.js', '../shared/game.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k.startsWith('pizza-junior-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
