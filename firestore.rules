@@ -1,9 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each Google account can read and write only its own documents: users/{uid}/...
+    // Each family sync account can read and write only its own documents: users/{uid}/...
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Read-only report account for Claude (tools/read_progress.py): may read app records, never write.
+    match /{path=**}/apps/{app} {
+      allow read: if request.auth != null && request.auth.token.email == 'claude-reader@example.com';
     }
   }
 }

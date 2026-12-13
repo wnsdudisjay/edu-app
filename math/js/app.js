@@ -63,7 +63,8 @@ async function pull(force) {
     const c = await CLOUD.load(CAPP); cloudMsg = ''; cloudAt = Date.now();
     if (!c) { if (S.setup) { dirty = true; await flush(); } return; }
     if (c.upd && c.upd === S.upd) return;
-    const o = JSON.parse(c.json); if (!o || !o.v) return;
+    let o = JSON.parse(c.json); if (!o || !o.v) return;
+    if (o.resetTok !== RESET) { if (S.setup) { dirty = true; await flush(); return; } o = wipe(o); } // records wiped by RESET stay wiped
     S = S.setup ? mergeState(S, o) : Object.assign(fresh(), o, { resetTok: RESET });
     for (const x of SK) sk(x.id); PizzaGame.normalize(); lsSet(); dirty = true; await flush();
     if (!busy()) route();
@@ -74,12 +75,7 @@ if (window.CLOUD) cloudInit(); else window.addEventListener('cloudready', cloudI
 const AUTHERR = { 'auth/wrong-password': '비밀번호가 맞지 않아요.', 'auth/invalid-email': '이메일 형식이 맞지 않아요.', 'auth/weak-password': '비밀번호는 6자 이상이어야 해요.', 'auth/operation-not-allowed': 'Firebase에서 이메일/비밀번호 로그인이 아직 켜져 있지 않아요.', 'auth/network-request-failed': '인터넷 연결을 확인해 주세요.', 'auth/too-many-requests': '시도가 너무 많아요. 잠시 뒤 다시 해 주세요.' };
 const authErr = e => AUTHERR[e?.code] || '로그인하지 못했어요 (' + (e?.code || e?.message || '') + ')';
 const noCloud = () => { toast('로그인 기능을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return true; };
-async function cloudSignIn() {
-  if (!window.CLOUD) return noCloud();
-  try { await CLOUD.signIn(); toast('로그인했어요. 기록을 맞추는 중이에요'); }
-  catch (e) { if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') toast(authErr(e)); }
-}
-const loginForm = () => `<label>이메일<input type="email" id="ce-mail" autocomplete="username" placeholder="가족 동기화용 이메일"></label><label>비밀번호 (6자 이상)<input type="password" id="ce-pw" autocomplete="current-password"></label><p id="ce-err" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" data-act="cloudmail">로그인</button><button class="btn alt" data-act="cloudin">Google 계정으로 로그인</button></div><p class="small mute">처음 넣는 이메일이면 그 비밀번호로 계정이 새로 만들어져요. 모든 기기에서 같은 이메일과 비밀번호를 넣으면 기록이 맞춰져요.</p>`;
+const loginForm = () => `<label>이메일<input type="email" id="ce-mail" autocomplete="username" placeholder="가족 동기화용 이메일"></label><label>비밀번호 (6자 이상)<input type="password" id="ce-pw" autocomplete="current-password"></label><p id="ce-err" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" data-act="cloudmail">로그인</button></div><p class="small mute">처음 넣는 이메일이면 그 비밀번호로 계정이 새로 만들어져요. 모든 기기에서 같은 이메일과 비밀번호를 넣으면 기록이 맞춰져요.</p>`;
 async function cloudMail() {
   if (!window.CLOUD) return noCloud();
   const m = $('#ce-mail')?.value.trim(), pw = $('#ce-pw')?.value || '', er = $('#ce-err');
@@ -119,14 +115,25 @@ function mergeState(a, b) { // a = current, b = incoming; newer one leads, nothi
   const grad = new Set([...(a.gradIds || []), ...(b.gradIds || [])]); m.gradIds = [...grad];
   const rv = new Map(); [...(old.reviews || []), ...(nw.reviews || [])].forEach(r => rv.set(r.id, r)); m.reviews = [...rv.values()].filter(r => !grad.has(r.id));
   m.words = [...new Set([...(a.words || []), ...(b.words || [])])];
+  const vc = new Map(); [...(old.voice || []), ...(nw.voice || [])].forEach(x => vc.set(x.id, x)); m.voice = [...vc.values()].sort((x, y) => x.id < y.id ? 1 : -1).slice(0, 120);
   const nt = new Map(); [...(old.notes || []), ...(nw.notes || [])].forEach(x => nt.set(x.id, x)); m.notes = [...nt.values()].sort((x, y) => x.id < y.id ? 1 : -1).slice(0, 300); m.seen = Object.assign({}, old.seen, nw.seen);
   m.biz = PizzaGame.mergeBiz(old.biz, nw.biz, m.biz);
+  // coins: keep the leader's balance and add ledger entries only the other device has (earned or spent there)
+  const lk = e => e.id || `${e.d}|${e.n}|${e.why}`, L = nw.coinLog || [], O = old.coinLog || [], have = new Map(), cnt = new Map(), add = [];
+  L.forEach(e => have.set(lk(e), (have.get(lk(e)) || 0) + 1));
+  const minD = L.length >= 200 ? L[L.length - 1].d : '';
+  for (const e of O) { const k = lk(e), c = (cnt.get(k) || 0) + 1; cnt.set(k, c); if (c > (have.get(k) || 0) && (!minD || e.d > minD)) add.push(e); }
+  m.coins = Math.max(0, (nw.coins || 0) + add.reduce((t, e) => t + (e.n || 0), 0));
+  m.coinLog = [...L, ...add].sort((x, y) => x.d < y.d ? 1 : x.d > y.d ? -1 : 0).slice(0, 200);
+  const sa = a.streak || {}, sb = b.streak || {}, sl = (sa.last || '') > (sb.last || '') || ((sa.last || '') === (sb.last || '') && (sa.n || 0) >= (sb.n || 0)) ? sa : sb;
+  m.streak = Object.assign({}, sl, { best: Math.max(sa.best || 0, sb.best || 0, sl.n || 0) });
+  m.shop = JSON.parse(JSON.stringify(((b.upd || 0) > (a.upd || 0) ? b : a).shop || m.shop)); // decor: the device changed most recently
   KEEP.forEach(k => { if (a[k] !== undefined && a.setup) m[k] = a[k]; }); m.resetTok = RESET; m.upd = Date.now();
   return m;
 }
 
 /* ---------------- mastery, coins, streak ---------------- */
-function addCoins(n, why) { S.coins += n; S.coinLog.unshift({ d: dk(), n, why }); S.coinLog = S.coinLog.slice(0, 200); toast(`+${n} 코인 · ${why}`); }
+function addCoins(n, why) { S.coins += n; S.coinLog.unshift({ id: 'c' + Date.now().toString(36) + rnd(1296).toString(36), d: dk(), n, why }); S.coinLog = S.coinLog.slice(0, 200); toast(`+${n} 코인 · ${why}`); }
 function updateSkill(id, res, ctx) {
   const s = sk(id), before = s.lv; s.n++; s.last = dk();
   if (res.ok) s.c++;
@@ -145,7 +152,11 @@ function updateSkill(id, res, ctx) {
   if (s.lv > before) { addCoins(10, `${SKM[id].name} ${LV[s.lv]}`); }
 }
 function weekFocus() {
-  const wk = weekKey(); const f = S.week.focus.filter(id => sk(id).lv < 3);
+  // weak = tried 4+ times with under 70% correct: these go to the front even mid-week and even at a high level
+  const weak = SK.filter(s => sk(s.id).n >= 4 && sk(s.id).c / sk(s.id).n < 0.7).sort((a, b) => sk(a.id).c / sk(a.id).n - sk(b.id).c / sk(b.id).n).map(s => s.id);
+  const wk = weekKey(); let f = S.week.focus.filter(id => sk(id).lv < 3 || weak.includes(id));
+  const add = weak.filter(id => !f.includes(id)).slice(0, 3);
+  if (add.length) { f = [...add, ...f.filter(id => weak.includes(id)), ...f.filter(id => !weak.includes(id))].filter((id, i, a) => a.indexOf(id) === i).slice(0, 3); S.week = { k: wk, focus: f }; save(); }
   if (S.week.k !== wk || f.length < 3) {
     const score = s => s.pri * 2 + (3 - sk(s.id).lv);
     const cand = SK.filter(s => sk(s.id).lv < 3 && !f.includes(s.id)).sort((a, b) => score(b) - score(a));
@@ -177,7 +188,8 @@ function buildTasks(mode, extOnly) {
   const known = SK.filter(s => sk(s.id).lv >= 2 && s.id !== 'a_wp' && !focus.includes(s.id)).map(s => s.id);
   const P = (id, ctx, dd) => ({ t: 'p', sk: id, ctx, seed: seed(), d: Math.max(1, Math.min(4, dd ?? sk(id).d)) });
   if (!extOnly) {
-    const due = dueReviews().slice(0, 3); due.forEach(r => t.push({ t: 'rv', rid: r.id }));
+    const per = {}, due = dueReviews().sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : 0).filter(r => (per[r.sk] = (per[r.sk] || 0) + 1) <= 2).slice(0, 6); // up to 6 a day, at most 2 per skill
+    due.forEach(r => t.push({ t: 'rv', rid: r.id }));
     while (t.length < 3 && known.length) t.push(P(pick(known), 'warm'));
     const unseen = focus.map(id => SKM[id].card).find(c => c && !S.seen[c]); if (unseen) t.push({ t: 'card', id: unseen });
     if ([1, 3, 5].includes(pk(dk()).getDay())) t.push({ t: 'sprint', seed: seed() });
@@ -309,7 +321,7 @@ function nextTask() {
   SESSION.i++; save();
   if (SESSION.i >= SESSION.list.length) {
     const kind = SESSION.kind; SESSION = null;
-    if (kind === 'plan') { const D = day(); if (!D.done) { D.done = true; addCoins(30, '오늘 학습 완료'); streakOnComplete(); } if (D.mode === 'ext' || D.ext) { if (!D.extPaid) { D.extPaid = true; addCoins(20, '확장 학습 완료'); } } save(); celebrate(); return; }
+    if (kind === 'plan') { const D = day(); if (!D.done) { D.done = true; addCoins(30, '오늘 학습 완료'); PizzaGame.studyDone(); streakOnComplete(); } if (D.mode === 'ext' || D.ext) { if (!D.extPaid) { D.extPaid = true; addCoins(20, '확장 학습 완료'); } } save(); celebrate(); return; }
     toast('끝! 수고했어요'); go(kind === 'review' ? 'review' : 'map'); return;
   }
   shell();
@@ -340,7 +352,7 @@ function makeProblem(t) {
 function renderProblem(t, head, th) {
   const prob = makeProblem(t); if (!prob) return nextTask();
   const s = sk(t.sk), lvl = s.lv, showSteps = lvl <= 1 || t.ctx === 'twin' || (th && th.tl === 0);
-  P = { t, prob, think: th || null, ask: !!th, hint: 0, tries: 0, done: false, checks: prob.checks.map(() => false), needChecks: lvl <= 2, askOpts: shuffle(prob.ask.map((a, i) => ({ a, i }))) };
+  P = { t, prob, think: th || null, ask: !!th, hint: 0, tries: 0, done: false, ck: ckOpts(t, prob), ckBad: 0, needChecks: lvl <= 2, askOpts: shuffle(prob.ask.map((a, i) => ({ a, i }))) }; P.checks = P.ck.map(() => false);
   $('#main').innerHTML = `${head}<div class="grid2"><div class="ticket stack">${th ? `<div id="tbar">${thinkBar('solve')}</div>` : ''}
   <div class="row" style="justify-content:space-between"><span class="badge">${CTX[t.ctx] || ''}</span><span class="small mute">${esc(SKM[t.sk].name)} · L${t.d} · ${LV[lvl]}</span></div>
   <div class="ptext">${mark(prob.text)} <span class="q" id="q">${mark(prob.q)}</span></div>${prob.fig || ''}
@@ -348,7 +360,7 @@ function renderProblem(t, head, th) {
   <div id="solvebox" style="${th ? '' : 'display:none'}" class="stack">
    <details class="steps" ${showSteps ? 'open' : ''}><summary><b>${th ? '단계로 나눠 풀기 (내 계획 순서)' : '2. 단계로 나눠 풀기'}</b> <span class="small mute">${showSteps ? '' : '(필요하면 열어요)'}</span></summary>${prob.steps.map((st, i) => `<div class="st" data-st="${i}"><span>${esc(st.t)}</span><input type="text" inputmode="decimal" aria-label="${esc(st.t)}"><button class="btn alt" data-chk="${i}" style="min-height:44px;padding:0">확인</button></div>`).join('')}</details>
    <div><b>${th ? '답' : '3. 답'}</b><div class="ansrow" style="margin-top:6px"><input type="text" id="ans" inputmode="decimal" autocomplete="off" aria-label="답"><span class="unit">${esc(prob.unit)}</span></div></div>
-   <div><b>${th ? '검산' : '4. 검산'}</b> <span class="small mute">${P.needChecks ? '두 가지를 확인하고 눌러요' : ''}</span><div class="row" style="margin-top:6px">${prob.checks.map((c, i) => `<button class="chip" data-ck="${i}">${esc(c)}</button>`).join('')}</div></div>
+   <div><b>${th ? '검산' : '4. 검산'}</b> <span class="small mute">${P.needChecks ? `이 문제에 맞는 확인 ${nReal()}가지를 직접 해 보고 골라요. 상관없는 문장도 섞여 있어요.` : '이 문제에 맞는 확인을 골라요. 상관없는 문장도 섞여 있어요.'}</span><div class="row" style="margin-top:6px">${P.ck.map((o, i) => `<button class="chip" data-ck="${i}">${esc(o.c)}</button>`).join('')}</div></div>
    <div><b>제출: 얼마나 확신해요?</b><div class="row" style="margin-top:6px"><button class="btn g" data-sub="sure">확실해요</button><button class="btn y" data-sub="half">반반</button><button class="btn alt" data-sub="guess">찍었어요</button></div></div>
   </div>
   <div id="fb"></div>
@@ -357,7 +369,19 @@ function renderProblem(t, head, th) {
   padInit();
   if (P.needChecks) updSubmit();
 }
-function updSubmit() { const ok = !P.needChecks || P.checks.every(Boolean); document.querySelectorAll('[data-sub]').forEach(b => b.disabled = !ok || P.done); }
+// 검산 chips: the problem's own checks mixed with checks from problems in other areas, so tapping everything fails
+const CKGEN = /정수인지|단위가|답이 (짝|홀)수|말이 되나요|이하인가요|보다 작나요|크기별로|괄호/; // checks that could fit any problem: never used as decoys
+function ckOpts(t, prob) {
+  const r = rng((t.seed || 1) * 7 + 13), area = SKM[t.sk].area, real = prob.checks.map(c => ({ c, real: true })), have = new Set(prob.checks), out = [];
+  const others = SK.filter(x => x.area !== area && G[x.id]);
+  for (let k = 0; k < 12 && out.length < Math.min(2, real.length); k++) {
+    const o = others[Math.floor(r() * others.length)]; let q; try { q = G[o.id](R(rng((t.seed || 1) + k * 977)), 1 + (k % 3)); } catch { continue; }
+    const c = q.checks?.[Math.floor(r() * q.checks.length)]; if (c && !have.has(c) && !CKGEN.test(c)) { have.add(c); out.push({ c, real: false }); }
+  }
+  return shuffle([...real, ...out]);
+}
+const nReal = () => P.ck.filter(o => o.real).length, nSel = () => P.checks.filter(Boolean).length;
+function updSubmit() { const ok = !P.needChecks || nSel() === nReal(); document.querySelectorAll('[data-sub]').forEach(b => b.disabled = !ok || P.done); }
 function fb(cls, html) { $('#fb').innerHTML = `<div class="fb ${cls} pop">${html}</div>`; }
 function onAsk(j) {
   if (P.ask) return; const o = P.askOpts[j], b = document.querySelector(`[data-ask="${j}"]`);
@@ -380,7 +404,12 @@ function onHint() {
 function onSubmit(conf) {
   if (P.done || !P.ask) return; const v = parseNum($('#ans').value);
   if (isNaN(v)) { fb('hint', '숫자로 답을 넣어 주세요. 분수는 3/4, 대분수는 1 3/4 처럼 써요.'); return; }
-  if (P.needChecks && !P.checks.every(Boolean)) { fb('hint', '제출 전에 검산 두 가지를 확인하고 눌러 주세요.'); return; }
+  if (P.needChecks && nSel() !== nReal()) { fb('hint', `제출 전에 이 문제에 맞는 검산 ${nReal()}가지를 골라 주세요.`); return; }
+  if (P.ck.some((o, i) => P.checks[i] && !o.real)) {
+    P.ckBad++; const D = day(); D.ckBad = (D.ckBad || 0) + 1; save();
+    P.checks = P.ck.map(() => false); document.querySelectorAll('[data-ck]').forEach(b => b.classList.remove('ok')); updSubmit();
+    fb('hint', '이 문제와 상관없는 검산을 골랐어요. 문장을 하나씩 읽고, 내 풀이에서 정말 확인한 것만 다시 골라요.'); return;
+  }
   P.conf = conf; tickTime();
   if (same(v, P.prob.ans)) return finish(true);
   P.tries++; P.last = v;
@@ -443,6 +472,106 @@ const STRAT = {
   guess: ['어림하고 확인하기', 'Guess and check', '값을 넣어 보고 결과를 보며 고쳐 가요.']
 };
 // best = strategies the model solution uses; ok = also fine; bad = clearly poor fits (used as distractors)
+
+/* key words of each skill's key idea (Korean or English), used to check a typed or spoken explanation */
+const KW = {
+  g_circle: [['(?<!반)지름', 'diameter'], ['반지름', 'radius'], ['둘레', 'circumference', 'perimeter'], ['넓이', 'area'], ['π', '파이', '\\bpi\\b', '22/7']],
+  g_quarter: [['색칠', 'shaded'], ['전체', 'whole', 'total', 'square', '정사각형'], ['빼', 'minus', 'subtract', '−', '-'], ['1/4', '사분원', 'quarter']],
+  g_volume: [['단위', 'unit', 'convert', '바꿔', '바꾸'], ['1000'], ['밑넓이', 'base area', 'base'], ['높이', 'height'], ['부피', 'volume']],
+  g_angles: [['이등변', 'isosceles'], ['밑각', 'base angle', '같', 'equal', 'same'], ['180']],
+  g_area_sub: [['전체', 'whole', 'total', 'outer'], ['안쪽', 'inner', 'inside'], ['빼', 'minus', 'subtract'], ['폭', 'width', 'path'], ['2배', '× ?2', 'x ?2', 'twice', 'two sides', '양쪽', 'both sides']],
+  r_one_changes: [['변하지 않', '그대로', 'unchanged', 'same', 'stays', "doesn't change", 'does not change'], ['단위', 'unit'], ['같게', '맞춰', 'match', 'equal', 'make .* same'], ['차이', 'difference']],
+  r_const_total: [['합', 'total', 'sum'], ['그대로', 'unchanged', 'same', 'constant'], ['단위', 'unit'], ['차이', 'difference']],
+  f_fraction: [['무엇의', 'of what', '나머지', 'remaining', 'rest', 'left'], ['막대', 'bar', 'model'], ['거꾸로', 'backward', 'work back', 'reverse']],
+  p_successive: [['바뀐 가격', 'new price', '새 가격', 'after the first', '기준'], ['곱', 'multiply', '×'], ['한꺼번에', 'add the percent', 'not add', '더하면 안', 'cannot add', "can't add"]],
+  s_speed: [['거리', 'distance'], ['속력', 'speed'], ['시간', 'time'], ['전체', 'total', 'whole'], ['표', 'table']],
+  a_consecutive: [['합', 'sum', 'total'], ['개수', 'how many', 'number of'], ['가운데', 'middle'], ['간격', 'gap', 'step', 'difference']],
+  a_pattern: [['처음', 'first', 'start'], ['늘어', 'increase', 'add', 'grows'], ['n ?− ?1', 'n ?- ?1', 'n minus 1', '한 번 적', 'one less']],
+  a_recur: [['마지막', 'last'], ['n ?− ?1', 'n ?- ?1'], ['n ?− ?2', 'n ?- ?2'], ['더', 'add', 'plus', 'sum'], ['표', 'table', 'small', '작은']],
+  c_rect: [['세로선', 'vertical'], ['가로선', 'horizontal'], ['2개', 'two', '2 lines'], ['선', 'line'], ['크기', 'size']],
+  c_digits: [['구간', 'range', 'group', 'section'], ['한 자리', '두 자리', 'digit'], ['끝 ?− ?시작 ?\\+ ?1', 'last ?- ?first ?\\+ ?1', '\\+ ?1', 'plus 1', 'add 1', 'add one']],
+  c_clock: [['분침', 'minute hand'], ['시침', 'hour hand'], ['6°|6도|6 degree'], ['0\\.5|30°|30도|30 degree|half'], ['360']],
+  c_incl: [['벤', 'venn'], ['둘 다', 'both', 'overlap', '겹'], ['빼', 'minus', 'subtract'], ['최소공배수', 'lcm', 'common multiple']],
+  c_digit_sum: [['앞자리', 'first digit', 'leading', 'front'], ['0은', 'zero', 'not 0', '0 can'], ['체계', 'systematic', 'list', 'case', '차례']],
+  h_chicken: [['가정', 'assume', 'suppose', 'all'], ['차이', 'difference'], ['나누', '÷', 'divide'], ['바꿀', 'replace', 'swap', 'change']],
+  h_product: [['곱', 'multiply', 'product'], ['두 번', 'twice', 'square', '제곱'], ['제곱근', 'square root', 'root']],
+  n_units: [['일의 자리', 'last digit', 'units digit', 'ones digit'], ['주기', 'cycle', 'repeat', 'pattern'], ['나머지', 'remainder'], ['나머지가 0|0이면|마지막', 'zero', 'last one']],
+  n_lcm: [['나머지', 'remainder'], ['1 ?을 ?더|\\+ ?1|plus 1|add 1|one more|one less|− ?1|- ?1|minus 1'], ['최소공배수', 'lcm', 'common multiple']],
+  n_factors: [['최대공약수', 'hcf', 'gcd', 'highest common factor'], ['최소공배수', 'lcm', 'lowest common multiple'], ['나누', 'divide', 'split', '만나', 'meet']],
+  n_trailing: [['2 ?× ?5', '2 and 5', '2x5', '10'], ['5의 개수', 'count .*5', 'fives', 'number of 5'], ['25', '÷ ?5', 'divide by 5']],
+  d_average: [['합', 'sum', 'total'], ['평균 ?× ?개수', 'average ?× ?number', 'times the number', 'multiply'], ['빼', 'subtract', 'minus', '더하', 'add']]
+};
+const kwCheck = (sk, txt) => { const t = String(txt || '').toLowerCase(), g = KW[sk] || []; const hit = g.map(alts => alts.some(a => new RegExp(a, 'i').test(t))); return { hit, n: hit.filter(Boolean).length, of: g.length, words: g.map(a => a[0].split('|')[0].replace(/ \?/g, ' ').replace(/\\/g, '').replace(/^\(\?<!.\)/, '')) }; };
+const autoRate = k => !k.of ? 1 : k.n / k.of >= 0.6 ? 2 : k.n / k.of >= 0.3 ? 1 : 0;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let REC = null;
+function micToggle(lang) {
+  const box = $('#kidea'), btn = $('#mic'); if (!box || !SR) return;
+  if (REC) { REC.stop(); return; }
+  const r = REC = new SR(); r.lang = lang || 'en-US'; r.interimResults = true; r.continuous = true;
+  const base = box.value ? box.value.trim() + ' ' : ''; let fin = '';
+  r.onresult = e => { let tmp = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) fin += x[0].transcript + ' '; else tmp += x[0].transcript; } box.value = (base + fin + tmp).trim(); };
+  r.onerror = e => { toast(e.error === 'not-allowed' ? '마이크를 쓸 수 있게 허락해 주세요' : e.error === 'network' ? '음성 인식은 인터넷이 필요해요' : e.error === 'no-speech' ? '소리가 안 들렸어요. 다시 눌러 말해 봐요' : '음성 인식이 멈췄어요'); };
+  r.onend = () => { REC = null; if ($('#mic')) $('#mic').textContent = '🎤 말하기'; P && (P.spoke = true); };
+  try { r.start(); if (btn) btn.textContent = '■ 그만 말하기'; } catch { REC = null; }
+}
+
+/* sentence builder for the look-back step: the key idea as an English sentence with 2-3 blanks.
+   Each blank: [correct, wrong, wrong]. After 2 all-correct in a row, one more blank is typed instead of tapped. */
+const SB = {
+  g_circle: ['First check whether you are given the {0}. Circumference = π × {1}, and area = π × {2}.', ['radius or diameter', 'area or perimeter', 'height or width'], ['diameter', 'radius', 'area'], ['radius × radius', 'diameter × diameter', '2 × radius']],
+  g_quarter: ['Shaded part = {0}. A quarter circle is {1} of a full circle.', ['whole shape − empty part', 'whole shape + empty part', 'empty part − whole shape'], ['1/4', '1/2', '1/3']],
+  g_volume: ['First make the units match: 1 L = {0} cm³. Height = {1}.', ['1000', '100', '10'], ['volume ÷ base area', 'base area ÷ volume', 'volume × base area']],
+  g_angles: ['In an isosceles triangle the two {0} are equal. Angles on a straight line, and angles in a triangle, add up to {1}.', ['base angles', 'top angles', 'outside angles'], ['180°', '360°', '90°']],
+  g_area_sub: ['Path area = {0}. The path is on both sides, so take {1} off the length and off the breadth.', ['whole − inner', 'inner − whole', 'whole + inner'], ['2 × width', '1 × width', '4 × width']],
+  r_one_changes: ['Make the units of the person who {0} the same before and after. Then the change in the other person\'s units is the {1}.', ['did not change', 'changed', 'has more'], ['amount that changed', 'total amount', 'new ratio']],
+  r_const_total: ['The {0} stays the same, so make both ratios add up to the same number of units. One person\'s unit difference is the {1}.', ['total', 'difference', 'first amount'], ['amount given', 'total', 'ratio']],
+  f_fraction: ['Ask "a fraction of {0}?". Draw the {1} as a new bar, or work {2} from the last amount.', ['what', 'how many', 'when'], ['remaining part', 'whole amount', 'first part'], ['backward', 'forward', 'sideways']],
+  p_successive: ['The second percentage is taken from the {0}. Multiply in turn: price × {1}.', ['new price', 'original price', 'discount'], ['0.9 × 0.8', '0.1 × 0.2', '0.7']],
+  s_speed: ['Distance = {0}. Average speed = {1}.', ['speed × time', 'speed ÷ time', 'time ÷ speed'], ['total distance ÷ total time', '(speed 1 + speed 2) ÷ 2', 'total time ÷ total distance']],
+  a_consecutive: ['Sum ÷ how many = the {0}. Then step down by the {1} to reach the smallest.', ['middle number', 'smallest number', 'largest number'], ['gap', 'sum', 'average']],
+  a_pattern: ['nth term = first term + increase × {0}, because it grows {1} than n.', ['(n − 1)', 'n', '(n + 1)'], ['one time fewer', 'one time more', 'two times more']],
+  a_recur: ['Split by the {0}: ways(n) = ways(n − 1) + {1}. Fill a table from the {2}.', ['last step', 'first step', 'middle step'], ['ways(n − 2)', 'ways(n + 1)', 'ways(n − 1) × 2'], ['small cases', 'big cases', 'answer']],
+  c_rect: ['A rectangle = choose {0} and 2 horizontal lines. There is {1} than there are squares in a row.', ['2 vertical lines', '1 vertical line', '4 corners'], ['one more line', 'one less line', 'the same number of lines']],
+  c_digits: ['Split into 1-digit, 2-digit and 3-digit {0}. How many numbers in a range = last − first {1}.', ['ranges', 'pairs', 'patterns'], ['+ 1', '− 1', '× 2']],
+  c_clock: ['The minute hand moves {0} per minute and the hour hand moves {1} per minute. If the angle is over 180°, use {2} minus it.', ['6°', '30°', '1°'], ['0.5°', '6°', '30°'], ['360°', '180°', '90°']],
+  c_incl: ['Use a Venn diagram: A + B − {0}. "Both" means multiples of the {1}.', ['both', 'neither', 'A'], ['LCM', 'HCF', 'sum']],
+  c_digit_sum: ['Fix the digits from the {0} (it cannot be {1}), then count the rest {2}.', ['first digit', 'last digit', 'middle digit'], ['0', '9', '1'], ['systematically', 'randomly', 'by guessing']],
+  h_chicken: ['{0} they are all one kind. The gap from the real total ÷ the change from {1} = the number of the other kind.', ['Assume', 'Guess', 'Count'], ['swapping one animal', 'adding one leg', 'the total animals']],
+  h_product: ['Multiply all three equations: each letter appears {0}, so you get (A × B × C)². Then take the {1}.', ['twice', 'once', 'three times'], ['square root', 'square', 'half']],
+  n_units: ['The last digit repeats in a {0}. Use the {1} of power ÷ cycle length; remainder 0 means the {2} one in the cycle.', ['cycle', 'straight line', 'ratio'], ['remainder', 'quotient', 'product'], ['last', 'first', 'middle']],
+  n_lcm: ['When every remainder is (divisor − 1), adding {0} makes a common multiple, so the answer = {1}.', ['1', 'the remainder', 'the divisor'], ['LCM − 1', 'LCM + 1', 'HCF − 1']],
+  n_factors: ['The biggest equal pieces with nothing left over = {0}. Meeting again at the same time = {1}.', ['HCF', 'LCM', 'product'], ['LCM', 'HCF', 'sum']],
+  n_trailing: ['Each zero at the end needs one {0}. There are fewer 5s, so count the {1}: n ÷ 5 + n ÷ 25 + …', ['2 × 5', '2 × 2', '1 × 10'], ['5s', '2s', '10s']],
+  d_average: ['Turn averages into totals: total = {0}. Add or subtract the {1}, then divide again if needed.', ['average × how many', 'average ÷ how many', 'average + how many'], ['totals', 'averages', 'numbers of people']]
+};
+const sbNorm = t => String(t || '').toLowerCase().replace(/[−–—]/g, '-').replace(/[x*]/g, '×').replace(/\//g, '÷').replace(/[\s()°.]/g, '').replace(/^\+/, '+');
+const sbTypedOk = (typed, right) => { const a = sbNorm(typed), b = sbNorm(right); if (!a) return false; if (a === b) return true; const words = right.toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4); return words.length ? words.every(w => typed.toLowerCase().includes(w)) : false; };
+function sbStart() {
+  const d = SB[P.t.sk], th = tlOf(P.t.sk), nb = d.length - 1, typed = Math.min(nb, Math.floor((th.sb || 0) / 2));
+  const r = rng((P.t.seed || 1) * 3 + 5);
+  P.sb = { pick: Array(nb).fill(null), typed, opts: d.slice(1).map(o => { const a = o.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }) };
+  sbDraw();
+}
+function sbDraw(done) {
+  const d = SB[P.t.sk], B = P.sb, isTyped = i => i < B.typed;
+  const slot = i => { if (done) { const ok = B.res[i]; return `<b style="color:${ok ? 'var(--bas)' : 'var(--tom)'}">${esc(ok ? (isTyped(i) ? B.pick[i] : d[i + 1][0]) : d[i + 1][0])}</b>${ok ? ' ✓' : ` <s class="small mute">${esc(B.pick[i] || '?')}</s>`}`; }
+    return isTyped(i) ? `<input type="text" data-sbt="${i}" value="${esc(B.pick[i] || '')}" style="display:inline-block;width:11em;padding:4px 8px" autocomplete="off" placeholder="직접 쓰기">` : `<span class="badge" style="min-width:6em;font-size:16px;${B.pick[i] ? 'background:var(--che2)' : 'opacity:.6'}">${esc(B.pick[i] || `빈칸 ${i + 1}`)}</span>`; };
+  const sent = d[0].replace(/\{(\d)\}/g, (_, i) => slot(+i));
+  const rows = done ? '' : B.opts.map((o, i) => isTyped(i) ? '' : `<div class="row" style="gap:6px;margin-top:6px"><span class="small mute">빈칸 ${i + 1}</span>${o.map(x => `<button class="chip ${B.pick[i] === x ? 'ok' : ''}" data-sbc="${i}" data-sbv="${esc(x)}">${esc(x)}</button>`).join('')}</div>`).join('');
+  const head = done ? '' : `<b>4. 돌아보기 · 핵심 문장 만들기</b><p class="small">빈칸에 맞는 말을 골라 이 문제의 핵심 문장을 완성해요.${B.typed ? ` 잘하고 있어서 ${B.typed}칸은 직접 써요.` : ''}</p>`;
+  const html = `${head}<p style="font-size:17px;line-height:2">${sent}</p>${rows}${done ? `<p class="small mute" style="margin-top:6px">선생님의 핵심 정리: ${esc(TH[P.t.sk].key)}</p><div class="row" style="margin-top:10px"><button class="btn g" data-act="sbnext">다음</button></div>` : `<div class="row" style="margin-top:10px"><button class="btn g" data-act="sbcheck">확인</button></div>`}`;
+  const box = $('#fb .fb'); if (B.drawn && !done && box) box.innerHTML = html; else fb(done ? 'ok' : 'hint', html); B.drawn = true;
+}
+function sbCheck() {
+  const d = SB[P.t.sk], B = P.sb; document.querySelectorAll('[data-sbt]').forEach(e => B.pick[+e.dataset.sbt] = e.value.trim());
+  if (B.pick.some(x => !x)) return toast('빈칸을 모두 채워 주세요');
+  B.res = B.pick.map((x, i) => i < B.typed ? sbTypedOk(x, d[i + 1][0]) : x === d[i + 1][0]);
+  const wrong = B.res.filter(r => !r).length, th = tlOf(P.t.sk); th.sb = wrong ? 0 : (th.sb || 0) + 1;
+  P.idea = d[0].replace(/\{(\d)\}/g, (_, i) => B.res[+i] && i < B.typed ? B.pick[+i] : d[+i + 1][0]); P.sbRate = wrong === 0 ? 2 : wrong === 1 ? 1 : 0;
+  sbDraw(true);
+}
+const voiceToday = () => (S.voice || []).some(v => v.d === dk());
 const TH = {
   g_circle: { best: ['rule', 'split'], bad: ['suppose', 'pattern', 'backward'], cue: '원이나 반원이 나오고, 지름이나 반지름으로 둘레나 넓이를 물어요.', key: '먼저 지름인지 반지름인지 확인해요. 둘레 = π × 지름, 넓이 = π × 반지름 × 반지름. 반원 둘레는 곡선 + 지름.' },
   g_quarter: { best: ['complement', 'split'], bad: ['suppose', 'pattern', 'guess'], cue: '색칠한 부분이 정사각형과 사분원이 겹친 모양이에요.', key: '색칠한 부분 = 전체 도형 − 빈 부분. 사분원은 원의 1/4이니 1/4을 꼭 곱해요.' },
@@ -544,18 +673,29 @@ const planBox = (th, prob) => `<div class="plan"><b>내 계획</b> · ${esc(STRA
 function lookBack() {
   if (!P || !P.think) return nextTask();
   if ($('#tbar')) $('#tbar').innerHTML = thinkBar('look');
-  P.look = true;
-  fb('hint', `<b>4. 돌아보기</b><p>이 문제의 <b>핵심 아이디어</b>를 한 문장으로 써 봐요. 다음에 비슷한 문제를 만나면 떠올릴 문장이에요. 한국어나 영어 모두 좋아요.</p><textarea id="kidea" rows="3" maxlength="240" placeholder="예: 먼저 ○○을 구하면 나머지가 풀린다. / The key is …"></textarea><div class="row" style="margin-top:8px"><button class="btn" data-act="kidea">다 썼어요</button>${P.think.tl >= 2 ? '<button class="btn alt" data-act="next">건너뛰기</button>' : ''}</div>`);
-  setTimeout(() => $('#kidea')?.focus({ preventScroll: true }), 50);
+  P.look = true; P.voice = !voiceToday() && !PREVIEW;
+  if (!P.voice && SB[P.t.sk]) return sbStart();
+  const mic = SR ? `<button class="btn ${P.voice ? '' : 'alt'}" id="mic" data-act="mic">🎤 말하기</button><select id="miclang" style="max-width:120px"><option value="en-US">English</option><option value="ko-KR">한국어</option></select>` : '';
+  const ask = P.voice
+    ? `<b>4. 돌아보기 · 오늘의 말로 설명하기</b><p>선생님에게 설명하듯 <b>어떻게 풀었는지</b> 소리 내어 말해 봐요. 무엇을 먼저 구했는지, 왜 그 방법인지 말하면 좋아요. 영어로 해 보면 더 좋아요. (하루 한 번, 코인 +5)</p>${SR ? '' : '<p class="small mute">이 기기에서는 앱 음성 인식이 안 돼요. 키보드의 마이크 버튼으로 말해서 넣어도 돼요.</p>'}`
+    : `<b>4. 돌아보기</b><p>이 문제의 <b>핵심 아이디어</b>를 한 문장으로 써 봐요. 키보드가 불편하면 🎤로 말해도 돼요. 한국어나 영어 모두 좋아요.</p>`;
+  fb('hint', `${ask}<textarea id="kidea" rows="3" maxlength="600" placeholder="예: First I found … because … / 먼저 ○○을 구하면 …"></textarea><div class="row" style="margin-top:8px">${mic}<button class="btn g" data-act="kidea">다 했어요</button>${P.think.tl >= 2 && !P.voice ? '<button class="btn alt" data-act="next">건너뛰기</button>' : ''}</div>`);
+  if (!SR) setTimeout(() => $('#kidea')?.focus({ preventScroll: true }), 50);
 }
 function keyIdea() {
-  const txt = ($('#kidea')?.value || '').trim(); if (txt.length < 6) { toast('조금만 더 써 볼까요? 6자 이상이요'); return; }
-  const cfg = TH[P.t.sk]; P.idea = txt;
-  fb('ok', `<b>내 문장</b><p>${esc(txt)}</p><b>선생님의 핵심 정리</b><p>${esc(cfg.key)}</p>${cfg.alt ? `<p class="small"><b>다른 방법: ${esc(cfg.alt.n)}</b> · ${esc(cfg.alt.how)}</p>` : ''}<p style="margin-top:8px"><b>내 문장과 비교하면?</b></p><div class="row"><button class="chip" data-rate="2">거의 같아요</button><button class="chip" data-rate="1">일부만 같아요</button><button class="chip" data-rate="0">달라요</button></div>`);
+  if (REC) REC.stop();
+  const txt = ($('#kidea')?.value || '').trim(), min = P.voice ? 15 : 6;
+  if (txt.length < min) { toast(P.voice ? '조금 더 말해 볼까요? 무엇을 먼저 구했는지부터요' : '조금만 더 써 볼까요? 6자 이상이요'); return; }
+  const cfg = TH[P.t.sk], k = kwCheck(P.t.sk, txt); P.idea = txt; P.kw = k;
+  const chips = k.of ? `<div class="row" style="gap:6px;margin-top:6px">${k.words.map((w, i) => `<span class="badge ${k.hit[i] ? 'lv3' : ''}">${k.hit[i] ? '✓' : '○'} ${esc(w)}</span>`).join('')}</div><p class="small mute">✓ 내 설명에 들어간 핵심어 · ○ 빠진 핵심어</p>` : '';
+  fb('ok', `<b>내 ${P.voice ? '설명' : '문장'}</b><p>${esc(txt)}</p><b>선생님의 핵심 정리</b><p>${esc(cfg.key)}</p>${cfg.alt ? `<p class="small"><b>다른 방법: ${esc(cfg.alt.n)}</b> · ${esc(cfg.alt.how)}</p>` : ''}${chips}<div class="row" style="margin-top:10px"><button class="btn g" data-act="kidok">확인했어요</button></div>`);
 }
 function rateIdea(r) {
   if (!P || !P.idea || P.rated) return; P.rated = true;
-  S.notes.unshift({ id: 'n' + Date.now().toString(36), d: dk(), sk: P.t.sk, txt: P.idea, rate: r, strat: P.think.strat, ok: !!P.okAns }); S.notes = S.notes.slice(0, 300); save();
+  const k = P.kw || kwCheck(P.t.sk, P.idea), id = 'n' + Date.now().toString(36);
+  S.notes.unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, rate: r, auto: true, kw: P.sb ? null : [k.n, k.of], sb: P.sb?.res ? { ok: P.sb.res.filter(Boolean).length, of: P.sb.res.length, typed: P.sb.typed, typedOk: P.sb.res.slice(0, P.sb.typed).filter(Boolean).length } : null, voice: !!P.voice, strat: P.think.strat, ok: !!P.okAns }); S.notes = S.notes.slice(0, 300);
+  if (P.voice) { (S.voice = S.voice || []).unshift({ id, d: dk(), sk: P.t.sk, txt: P.idea, spoke: !!P.spoke, hit: k.words.filter((w, i) => k.hit[i]), miss: k.words.filter((w, i) => !k.hit[i]), ok: !!P.okAns }); S.voice = S.voice.slice(0, 120); addCoins(5, '말로 설명하기'); }
+  save();
   const msg = ['선생님 문장을 소리 내어 읽고, 내 말로 다시 한 번 말해 봐요. 생각 노트에 저장했어요.', '빠진 부분을 연습장에 한 줄 더 적어 봐요. 생각 노트에 저장했어요.', '핵심을 잡았어요! 생각 노트에 저장했어요.'][r];
   fb('ok', `<b>${msg}</b><div class="row" style="margin-top:10px"><button class="btn g" data-act="next">다음</button></div>`);
 }
@@ -751,7 +891,7 @@ function thinkAdmin(rows) {
   const pct = (c, n) => n ? `${Math.round(c / n * 100)}% (${c}/${n})` : '-';
   const lv = Object.entries(S.think || {}).filter(([id]) => SKM[id] && TH[id]).map(([id, x]) => `<span class="badge" style="margin:2px">${esc(SKM[id].name)}: ${TL[x.tl]}</span>`).join('');
   return `<div class="card stack"><h3>생각 흐름 (최근 14일)</h3><table><tbody><tr><td>생각 4단계 문제</td><td class="n">${z.tn}개</td></tr><tr><td>방법 고르기, 첫 번에 맞힘</td><td class="n">${pct(z.sc + z.pc, z.sn + z.pn)}</td></tr><tr><td>풀이 순서 계획, 첫 번에 맞힘</td><td class="n">${pct(z.oc, z.on)}</td></tr><tr><td>틀린 풀이 찾기, 첫 번에 맞힘</td><td class="n">${pct(z.ec, z.en)}</td></tr></tbody></table>
-  ${lv ? `<div><div class="small mute">단원별 안내 단계 (잘하면 안내가 줄어요)</div>${lv}</div>` : ''}<div><b>생각 노트 (최근 8개)</b>${noteList(8)}</div>
+  ${lv ? `<div><div class="small mute">단원별 안내 단계 (잘하면 안내가 줄어요)</div>${lv}</div>` : ''}<div><b>생각 노트 (최근 8개)</b>${noteList(8)}</div>${(S.voice || []).length ? `<div><b>말로 설명하기 (최근 5개)</b>${S.voice.slice(0, 5).map(v => `<div class="small" style="padding:6px 0;border-bottom:1px dashed var(--line)">${v.d.slice(5)} · ${esc(SKM[v.sk]?.name || v.sk)} · 핵심어 ${v.hit.length}/${v.hit.length + v.miss.length}<br>${esc(v.txt)}</div>`).join('')}</div>` : ''}
   <p class="small mute">주 1회 10분: 생각 노트에서 하나를 골라 아이가 영어로 풀이를 설명하게 해 주세요. "왜 그 방법을 골랐어?", "다른 방법은?"을 물어보면 좋아요. NUS High 캠프는 풀이 이유를 말로 설명하는 힘을 봐요.</p></div>`;
 }
 function cloudCard() {
@@ -773,7 +913,7 @@ function renderAdmin() {
   <div class="card"><h3>틀린 이유 (최근 14일)</h3>${Object.keys(ERR).map(k => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${ERR[k]}</span><b>${errs[k] || 0}</b></div>`).join('')}<div class="row" style="justify-content:space-between;padding:4px 0"><span>묻는 것 확인에서 다시 읽음</span><b>${errs.askMiss || 0}</b></div></div></div>
   <div class="stack"><div class="card"><h3>약한 단원 3개</h3><ol>${weak.map(s => `<li>${esc(s.name)} <span class="badge lv${sk(s.id).lv}">${LV[sk(s.id).lv]}</span></li>`).join('')}</ol><p class="small mute">이번 주 집중: ${weekFocus().map(id => esc(SKM[id].name)).join(', ')}</p></div>
   <div class="card"><h3>단원별 수준 조정</h3><div class="scroll"><table><thead><tr><th>단원</th><th>숙련도</th><th>난이도</th></tr></thead><tbody>${SK.map(s => `<tr><td class="small">${esc(s.name)}</td><td><select data-alv="${s.id}" style="min-height:40px;font-size:15px">${LV.map((l, i) => `<option value="${i}" ${sk(s.id).lv === i ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td><select data-ad="${s.id}" style="min-height:40px;font-size:15px">${[1, 2, 3, 4].map(i => `<option ${sk(s.id).d === i ? 'selected' : ''}>${i}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div></div>
-  <div class="card stack"><h3>설정</h3><label>게임 시간 (분)<select id="ag">${[5, 6, 7, 8, 9, 10].map(m => `<option ${S.gameMin === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label>학습자 암호 바꾸기<input type="password" id="apw" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>관리자 PIN 바꾸기<input type="password" id="aad" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>코인 조정 (+/−)<input type="text" id="acoin" inputmode="numeric" placeholder="예: 20 또는 -10"></label><button class="btn" data-act="asave">설정 저장</button></div>
+  <div class="card stack"><h3>설정</h3><label>게임 시간 (분)<select id="ag">${[5, 6, 7, 8, 9, 10].map(m => `<option ${S.gameMin === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label><label>학습자 암호 바꾸기<input type="password" id="apw" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>관리자 PIN 바꾸기<input type="password" id="aad" inputmode="numeric" maxlength="4" placeholder="숫자 4자리"></label><label>코인 조정 (+/−)<input type="text" id="acoin" inputmode="numeric" placeholder="예: 20 또는 -10"></label><label>가게 돈 조정 (+/−) <span class="small mute">지금 ${PizzaGame.money(S.biz.money)}</span><input type="text" id="amoney" inputmode="numeric" placeholder="예: 5000 또는 -1000"></label><button class="btn" data-act="asave">설정 저장</button></div>
   ${PizzaGame.adminCard()}
   ${thinkAdmin(rows)}
   ${cloudCard()}
@@ -786,7 +926,8 @@ function adminSave() {
   S.gameMin = +$('#ag').value; const pw = $('#apw').value, ad = $('#aad').value, c = parseInt($('#acoin').value, 10);
   if (pw) { if (/^\d{4}$/.test(pw)) S.pw = pw; else return toast('암호는 숫자 4자리'); }
   if (ad) { if (/^\d{4}$/.test(ad)) S.admin = ad; else return toast('PIN은 숫자 4자리'); }
-  if (c) { S.coins = Math.max(0, S.coins + c); S.coinLog.unshift({ d: dk(), n: c, why: '보호자 조정' }); }
+  if (c) { S.coins = Math.max(0, S.coins + c); S.coinLog.unshift({ id: 'c' + Date.now().toString(36) + rnd(1296).toString(36), d: dk(), n: c, why: '보호자 조정' }); }
+  const mv = parseFloat(($('#amoney')?.value || '').replace(/[,\s]/g, '')); if (mv) { S.biz.money = Math.max(0, (S.biz.money || 0) + mv); }
   save(); toast('저장했어요'); shell();
 }
 
@@ -802,6 +943,7 @@ document.addEventListener('click', e => {
   if (d.free) { const id = d.free; if (id === 'a_wp') return startFree(Array.from({ length: 3 }, () => ({ t: 'wp', seed: seed() })), 'free'); return startFree(Array.from({ length: 5 }, () => ({ t: 'p', sk: id, ctx: 'free', seed: seed(), d: sk(id).d })), 'free'); }
   if (d.ask != null) return onAsk(+d.ask);
   if (d.chk != null) return onStep(+d.chk);
+  if (d.sbc != null && P?.sb) { document.querySelectorAll('[data-sbt]').forEach(e => P.sb.pick[+e.dataset.sbt] = e.value); P.sb.pick[+d.sbc] = d.sbv; return sbDraw(); }
   if (d.ck != null) { P.checks[+d.ck] = !P.checks[+d.ck]; b.classList.toggle('ok', P.checks[+d.ck]); return updSubmit(); }
   if (d.sub) return onSubmit(d.sub);
   if (d.err) return recordErr(d.err);
@@ -826,6 +968,10 @@ document.addEventListener('click', e => {
     case 'tsolve': return thSolve();
     case 'look': return lookBack();
     case 'kidea': return keyIdea();
+    case 'sbcheck': return sbCheck();
+    case 'sbnext': return rateIdea(P.sbRate);
+    case 'kidok': return rateIdea(autoRate(P.kw || kwCheck(P.t.sk, P.idea)));
+    case 'mic': return micToggle($('#miclang')?.value);
     case 'spnext': SP.i++; return drawSprint();
     case 'exans': return errxAns();
     case 'strats': return stratBook();
@@ -842,7 +988,6 @@ document.addEventListener('click', e => {
     case 'asave': return adminSave();
     case 'bkcopy': navigator.clipboard?.writeText($('#bk').value).then(() => toast('복사했어요'), () => { $('#bk').select(); toast('코드를 길게 눌러 복사해 주세요'); }); return;
     case 'bksend': return copyBackup();
-    case 'cloudin': return cloudSignIn();
     case 'cloudmail': return cloudMail();
     case 'cloudsheet': return sheet(`<div class="stack"><h2>동기화 계정으로 불러오기</h2>${loginForm()}<button class="btn alt" data-close>닫기</button></div>`);
     case 'cloudout': return sheet('<div class="stack"><h2>로그아웃할까요?</h2><p>이 기기 기록은 그대로 남지만, 다른 기기와 더 이상 맞춰지지 않아요.</p><div class="row"><button class="btn" id="coyes">로그아웃</button><button class="btn alt" data-close>취소</button></div></div>', d => { $('#coyes').onclick = () => { flush(); CLOUD.signOut(); d.remove(); toast('로그아웃했어요'); }; });
