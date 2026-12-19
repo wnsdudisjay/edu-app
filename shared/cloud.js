@@ -18,6 +18,8 @@ const base = `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/data
 const url = app => base + `users/${auth.currentUser.uid}/apps/${app}`;
 const head = async () => ({ Authorization: 'Bearer ' + await auth.currentUser.getIdToken(), 'Content-Type': 'application/json' });
 const fail = async r => { let m = ''; try { m = (await r.json()).error?.message || ''; } catch { } const e = new Error(m || 'HTTP ' + r.status); e.status = r.status; throw e; };
+// a request that hangs on a weak connection must not block later saves: give up after 20 s
+const tfetch = (u, o = {}) => fetch(u, Object.assign({}, o, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined }));
 const subs = [];
 let known = false;
 onAuthStateChanged(auth, u => { known = true; subs.forEach(cb => cb(u)); });
@@ -37,13 +39,13 @@ window.CLOUD = {
   },
   signOut: () => signOut(auth),
   async load(app) {
-    const r = await fetch(url(app), { headers: await head(), cache: 'no-store' });
+    const r = await tfetch(url(app), { headers: await head(), cache: 'no-store' });
     if (r.status === 404) return null; if (!r.ok) await fail(r);
     const f = (await r.json()).fields || {};
     return f.json ? { json: f.json.stringValue, upd: +(f.upd?.integerValue || 0) } : null;
   },
   async save(app, json, upd) {
-    const r = await fetch(url(app), { method: 'PATCH', headers: await head(), body: JSON.stringify({ fields: { json: { stringValue: json }, upd: { integerValue: String(upd || 0) } } }) });
+    const r = await tfetch(url(app), { method: 'PATCH', headers: await head(), body: JSON.stringify({ fields: { json: { stringValue: json }, upd: { integerValue: String(upd || 0) } } }) });
     if (!r.ok) await fail(r);
   }
 };

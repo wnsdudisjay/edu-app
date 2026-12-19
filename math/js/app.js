@@ -475,33 +475,34 @@ const STRAT = {
 
 /* key words of each skill's key idea (Korean or English), used to check a typed or spoken explanation */
 const KW = {
-  g_circle: [['(?<!반)지름', 'diameter'], ['반지름', 'radius'], ['둘레', 'circumference', 'perimeter'], ['넓이', 'area'], ['π', '파이', '\\bpi\\b', '22/7']],
-  g_quarter: [['색칠', 'shaded'], ['전체', 'whole', 'total', 'square', '정사각형'], ['빼', 'minus', 'subtract', '−', '-'], ['1/4', '사분원', 'quarter']],
-  g_volume: [['단위', 'unit', 'convert', '바꿔', '바꾸'], ['1000'], ['밑넓이', 'base area', 'base'], ['높이', 'height'], ['부피', 'volume']],
-  g_angles: [['이등변', 'isosceles'], ['밑각', 'base angle', '같', 'equal', 'same'], ['180']],
-  g_area_sub: [['전체', 'whole', 'total', 'outer'], ['안쪽', 'inner', 'inside'], ['빼', 'minus', 'subtract'], ['폭', 'width', 'path'], ['2배', '× ?2', 'x ?2', 'twice', 'two sides', '양쪽', 'both sides']],
-  r_one_changes: [['변하지 않', '그대로', 'unchanged', 'same', 'stays', "doesn't change", 'does not change'], ['단위', 'unit'], ['같게', '맞춰', 'match', 'equal', 'make .* same'], ['차이', 'difference']],
-  r_const_total: [['합', 'total', 'sum'], ['그대로', 'unchanged', 'same', 'constant'], ['단위', 'unit'], ['차이', 'difference']],
-  f_fraction: [['무엇의', 'of what', '나머지', 'remaining', 'rest', 'left'], ['막대', 'bar', 'model'], ['거꾸로', 'backward', 'work back', 'reverse']],
-  p_successive: [['바뀐 가격', 'new price', '새 가격', 'after the first', '기준'], ['곱', 'multiply', '×'], ['한꺼번에', 'add the percent', 'not add', '더하면 안', 'cannot add', "can't add"]],
-  s_speed: [['거리', 'distance'], ['속력', 'speed'], ['시간', 'time'], ['전체', 'total', 'whole'], ['표', 'table']],
-  a_consecutive: [['합', 'sum', 'total'], ['개수', 'how many', 'number of'], ['가운데', 'middle'], ['간격', 'gap', 'step', 'difference']],
-  a_pattern: [['처음', 'first', 'start'], ['늘어', 'increase', 'add', 'grows'], ['n ?− ?1', 'n ?- ?1', 'n minus 1', '한 번 적', 'one less']],
-  a_recur: [['마지막', 'last'], ['n ?− ?1', 'n ?- ?1'], ['n ?− ?2', 'n ?- ?2'], ['더', 'add', 'plus', 'sum'], ['표', 'table', 'small', '작은']],
-  c_rect: [['세로선', 'vertical'], ['가로선', 'horizontal'], ['2개', 'two', '2 lines'], ['선', 'line'], ['크기', 'size']],
-  c_digits: [['구간', 'range', 'group', 'section'], ['한 자리', '두 자리', 'digit'], ['끝 ?− ?시작 ?\\+ ?1', 'last ?- ?first ?\\+ ?1', '\\+ ?1', 'plus 1', 'add 1', 'add one']],
-  c_clock: [['분침', 'minute hand'], ['시침', 'hour hand'], ['6°|6도|6 degree'], ['0\\.5|30°|30도|30 degree|half'], ['360']],
-  c_incl: [['벤', 'venn'], ['둘 다', 'both', 'overlap', '겹'], ['빼', 'minus', 'subtract'], ['최소공배수', 'lcm', 'common multiple']],
-  c_digit_sum: [['앞자리', 'first digit', 'leading', 'front'], ['0은', 'zero', 'not 0', '0 can'], ['체계', 'systematic', 'list', 'case', '차례']],
-  h_chicken: [['가정', 'assume', 'suppose', 'all'], ['차이', 'difference'], ['나누', '÷', 'divide'], ['바꿀', 'replace', 'swap', 'change']],
-  h_product: [['곱', 'multiply', 'product'], ['두 번', 'twice', 'square', '제곱'], ['제곱근', 'square root', 'root']],
-  n_units: [['일의 자리', 'last digit', 'units digit', 'ones digit'], ['주기', 'cycle', 'repeat', 'pattern'], ['나머지', 'remainder'], ['나머지가 0|0이면|마지막', 'zero', 'last one']],
-  n_lcm: [['나머지', 'remainder'], ['1 ?을 ?더|\\+ ?1|plus 1|add 1|one more|one less|− ?1|- ?1|minus 1'], ['최소공배수', 'lcm', 'common multiple']],
-  n_factors: [['최대공약수', 'hcf', 'gcd', 'highest common factor'], ['최소공배수', 'lcm', 'lowest common multiple'], ['나누', 'divide', 'split', '만나', 'meet']],
-  n_trailing: [['2 ?× ?5', '2 and 5', '2x5', '10'], ['5의 개수', 'count .*5', 'fives', 'number of 5'], ['25', '÷ ?5', 'divide by 5']],
-  d_average: [['합', 'sum', 'total'], ['평균 ?× ?개수', 'average ?× ?number', 'times the number', 'multiply'], ['빼', 'subtract', 'minus', '더하', 'add']]
+  g_circle: [['(?<!반)지름', 'diameter'], ['반지름', 'radius'], ['둘레', 'circumference', 'perimeter', 'around'], ['넓이', 'area'], ['π', '파이', '\\bpi\\b', '22/7']],
+  g_quarter: [['색칠', 'shaded', 'colou?red'], ['전체', 'whole', 'total', 'square', 'big'], ['빼', 'subtract', 'minus', 'take away', 'take off', '−', ' - '], ['1/4', '사분원', 'quarter', 'one fourth', 'a fourth']],
+  g_volume: [['단위', 'unit', 'convert', 'change'], ['1000', 'thousand'], ['밑넓이', 'base area', 'base'], ['높이', 'height', 'how high', 'tall'], ['부피', 'volume']],
+  g_angles: [['이등변', 'isosceles', 'two equal sides'], ['밑각', 'base angle', 'equal', 'same'], ['180', 'one eighty', 'hundred and eighty', 'straight line']],
+  g_area_sub: [['전체', 'whole', 'total', 'outer', 'big'], ['안쪽', 'inner', 'inside', 'small'], ['빼', 'subtract', 'minus', 'take away'], ['폭', 'width', 'path', 'border'], ['양쪽', 'both sides', 'twice', 'two times', '2 times', '× ?2', 'x ?2']],
+  r_one_changes: [['그대로', 'unchanged', 'stays', 'same', "doesn'?t change", 'did ?n.?t change', 'not change'], ['단위', 'units?', 'parts?'], ['맞춰', 'match', 'equal', 'same number'], ['차이', 'difference', 'change']],
+  r_const_total: [['합', 'total', 'sum', 'altogether'], ['그대로', 'same', 'unchanged', 'constant', 'stays'], ['단위', 'units?', 'parts?'], ['차이', 'difference', 'gave', 'given']],
+  f_fraction: [['나머지', 'remaining', 'rest', 'left', 'remainder', 'of what'], ['막대', 'bar', 'model', 'draw'], ['거꾸로', 'backwards?', 'work back', 'reverse', 'from the end']],
+  p_successive: [['바뀐 가격', 'new price', 'after the first', '\\bnew\\b', '기준'], ['곱', 'multiply', 'times', '×'], ['0\\.9|90 ?%|0\\.8|80 ?%', 'percent of the new', 'of the new']],
+  s_speed: [['거리', 'distance'], ['속력', 'speed'], ['시간', 'time'], ['전체', 'total', 'whole'], ['표', 'table', 'list']],
+  a_consecutive: [['합', 'sum', 'total', 'add'], ['개수', 'how many', 'number of', 'count'], ['가운데', 'middle', 'average', 'cent(er|re)'], ['간격', 'gap', 'step', 'difference', 'apart', '2 less', 'two less', 'subtract']],
+  a_pattern: [['처음', 'first', 'start', 'beginning'], ['늘어', 'increase', 'add', 'grows?', 'goes up', 'each time'], ['n ?[−-] ?1', 'n minus (1|one)', 'one less', 'one time fewer']],
+  a_recur: [['마지막', 'last'], ['n ?[−-] ?1', 'n minus (1|one)', 'one step'], ['n ?[−-] ?2', 'n minus (2|two)', 'two steps'], ['더', 'add', 'plus', 'sum'], ['표', 'table', 'small', 'smaller']],
+  c_rect: [['세로', 'vertical'], ['가로', 'horizontal'], ['2개', '\\btwo\\b', '\\b2\\b', 'pair'], ['선', 'lines?'], ['크기', 'size']],
+  c_digits: [['구간', 'range', 'group', 'section', 'parts?', 'split', 'divide'], ['자리', 'digit'], ['\\+ ?1', 'plus (1|one)', 'add (1|one)', 'inclusive']],
+  c_clock: [['분침', 'minute hand'], ['시침', 'hour hand'], ['6 ?(°|도|degrees?)', 'six degrees?'], ['0\\.5', 'half', '30 ?(°|도|degrees?)', 'thirty'], ['360', 'three sixty']],
+  c_incl: [['벤', 'venn', 'diagram'], ['둘 다', 'both', 'overlap', 'common', '겹'], ['빼', 'subtract', 'minus', 'take away'], ['최소공배수', 'lcm', 'common multiple', 'lowest common']],
+  c_digit_sum: [['앞자리', 'first digit', 'leading', 'front', 'start'], ['0은', 'zero', 'not 0', 'cannot be 0'], ['체계', 'systematic', 'list', 'cases?', 'organi[sz]ed', 'one by one', '차례']],
+  h_chicken: [['가정', 'assume', 'suppose', '\\ball\\b', 'pretend'], ['차이', 'difference', 'extra'], ['나누', '÷', 'divide'], ['바꿀', 'replace', 'swap', 'change', 'exchange']],
+  h_product: [['곱', 'multiply', 'product', 'times'], ['두 번', 'twice', 'square', 'two times', '제곱'], ['제곱근', 'square root', '\\broot']],
+  n_units: [['일의 자리', 'last digit', 'units? digit', 'ones? digit', 'ones place'], ['주기', 'cycle', 'repeat', 'pattern', 'loop'], ['나머지', 'remainder', 'left over', 'divide by'], ['나머지가 0|0이면', 'remainder (is )?(0|zero)', 'no remainder', 'last one', 'end of the cycle']],
+  n_lcm: [['나머지', 'remainder', 'left over'], ['1 ?을 ?더', 'plus (1|one)', '\\+ ?1', 'add (1|one)', 'one more', 'one less', '[−-] ?1', 'minus (1|one)'], ['최소공배수', 'lcm', 'common multiple', 'lowest common']],
+  n_factors: [['최대공약수', 'hcf', 'gcd', 'highest common', 'greatest common'], ['최소공배수', 'lcm', 'lowest common', 'least common'], ['나누', 'divide', 'split', '만나', 'meet']],
+  n_trailing: [['2 ?× ?5', '2 and 5', '2 ?x ?5', 'two and five', '\\bten\\b', '\\b10\\b'], ['5의 개수', 'fives', 'count.*(5|five)', 'number of (5|five)', 'multiples of (5|five)'], ['25', 'divide by (5|five)', '÷ ?5']],
+  d_average: [['합', 'sum', 'total'], ['평균 ?× ?개수', 'multiply', 'times'], ['빼', 'subtract', 'minus', '더하', '\\badd']]
 };
-const kwCheck = (sk, txt) => { const t = String(txt || '').toLowerCase(), g = KW[sk] || []; const hit = g.map(alts => alts.some(a => new RegExp(a, 'i').test(t))); return { hit, n: hit.filter(Boolean).length, of: g.length, words: g.map(a => a[0].split('|')[0].replace(/ \?/g, ' ').replace(/\\/g, '').replace(/^\(\?<!.\)/, '')) }; };
+const kwLabel = a => { const c = x => x.replace(/\(\?<![^)]*\)/g, '').replace(/\\b/g, '').replace(/\(([^|)]*)(\|[^)]*)?\)/g, '$1').replace(/\[(.)[^\]]*\]/g, '$1').split('|')[0].replace(/ \?/g, ' ').replace(/[?*]|\\/g, '').replace(/\.(?=\s|$)/g, '').replace(/\s+/g, ' ').trim(); const en = a.find(x => /[a-z]{3}/.test(x)); return en && !/[a-z]{3}/.test(a[0]) ? `${c(en)} (${c(a[0])})` : c(a[0]); };
+const kwCheck = (sk, txt) => { const t = String(txt || '').toLowerCase(), g = KW[sk] || []; const hit = g.map(alts => alts.some(a => new RegExp(a, 'i').test(t))); return { hit, n: hit.filter(Boolean).length, of: g.length, words: g.map(kwLabel) }; };
 const autoRate = k => !k.of ? 1 : k.n / k.of >= 0.6 ? 2 : k.n / k.of >= 0.3 ? 1 : 0;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let REC = null;
