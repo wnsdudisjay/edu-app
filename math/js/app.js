@@ -36,6 +36,7 @@ const { THEMES, CHEFS } = window.PizzaGame; // pizza game lives in js/game.js (s
 /* ---------------- state & storage ---------------- */
 let S = null, store = 'local', saveTimer = null, saving = false, dirty = false, unlocked = false;
 const LKEY = 'pizza-math-v1';
+const PINRESET = '2026-12-25'; // change to reset the admin PIN to 1111 once on every device
 const RESET = '2026-12-08-r1'; // bump to wipe learning records once (keeps names, passwords, game minutes)
 let PREVIEW = null;
 const KEEP = ['setup', 'learner', 'pw', 'admin', 'gameMin'];
@@ -91,6 +92,7 @@ function start(data, pushLocal) {
   else S = data && data.v ? Object.assign(fresh(), data) : Object.assign(fresh(), { resetTok: RESET });
   for (const s of SK) sk(s.id);
   PizzaGame.normalize();
+  if (S.setup && S.pinTok !== PINRESET) { S.admin = '1111'; S.pinTok = PINRESET; pushLocal = true; } // one-time admin PIN reset (Jay, 2026-12-25); records untouched
   if (S.shop.own?.length) { const OLDITEMS = { plant: 20, lights: 30, menu: 25, bench: 35, jukebox: 50, mixer: 40, register: 40, bigoven: 60, party: 50 }, r = S.shop.own.reduce((t, id) => t + (OLDITEMS[id] || 0), 0); if (r) { S.coins += r; S.coinLog.unshift({ d: dk(), n: r, why: '가게 새 단장: 예전 장식 코인 돌려받기' }); } S.shop.own = []; pushLocal = true; }
   const today = dk(); for (const k of Object.keys(S.days)) if (k < today && S.days[k].tasks?.length) { S.days[k].tasks = []; }
   if (pushLocal) save();
@@ -271,7 +273,7 @@ function renderSetup() {
   $('#s-go').onclick = () => {
     const name = $('#s-name').value.trim(), pw = $('#s-pw').value, ad = $('#s-ad').value;
     if (!name || !/^\d{4}$/.test(pw) || !/^\d{4}$/.test(ad)) { $('#s-err').textContent = '이름을 쓰고, 암호와 PIN은 숫자 4자리로 넣어 주세요.'; return; }
-    Object.assign(S, { learner: name, pw, admin: ad, gameMin: +$('#s-gm').value, setup: true }); unlocked = true; save(); route();
+    Object.assign(S, { learner: name, pw, admin: ad, gameMin: +$('#s-gm').value, setup: true, pinTok: PINRESET }); unlocked = true; save(); route();
   };
 }
 function keypad(title, sub, onDone) {
