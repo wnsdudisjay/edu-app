@@ -886,7 +886,25 @@ function termSheet(w) { const lw = w.toLowerCase(), ks = Object.keys(GL).sort((a
 
 /* ---------------- admin ---------------- */
 let adminOK = false;
-function openAdmin() { if (adminOK) return go('admin'); sheet(`<div class="stack"><h2>관리자 PIN</h2><input type="password" id="apin" inputmode="numeric" maxlength="4" autocomplete="off"><p id="aerr" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" id="ago">열기</button><button class="btn alt" data-close>취소</button></div></div>`, d => { const tryIt = () => { if ($('#apin').value === S.admin) { adminOK = true; d.remove(); go('admin'); } else $('#aerr').textContent = 'PIN이 맞지 않아요.'; }; $('#ago').onclick = tryIt; $('#apin').onkeydown = e => { if (e.key === 'Enter') tryIt(); }; setTimeout(() => $('#apin').focus(), 50); }); }
+// forgotten admin PIN: prove the parent with the family sync account (existing account only), then set a new PIN
+function pinReset() {
+  document.querySelector('.sheet')?.remove();
+  if (!window.CLOUD) return toast('인터넷에 연결된 뒤 다시 해 주세요');
+  sheet(`<div class="stack"><h2>관리자 PIN 다시 정하기</h2><p class="small mute">보호자 확인을 위해 가족 동기화 계정의 이메일과 비밀번호를 넣어 주세요. 확인되면 새 PIN을 정하고, 이 기기는 그 계정으로 동기화돼요.</p>
+  <label>이메일<input type="email" id="pr-mail" autocomplete="username" value="${esc(cloudUser?.email || '')}"></label><label>비밀번호<input type="password" id="pr-pw" autocomplete="current-password"></label>
+  <label>새 관리자 PIN (숫자 4자리)<input type="password" id="pr-pin" inputmode="numeric" maxlength="4" autocomplete="off"></label><p id="pr-err" class="small" style="color:var(--tom)"></p>
+  <div class="row"><button class="btn" id="pr-go">확인하고 바꾸기</button><button class="btn alt" data-close>취소</button></div></div>`, d => {
+    $('#pr-go').onclick = async () => {
+      const m = $('#pr-mail').value.trim(), pw = $('#pr-pw').value, pin = $('#pr-pin').value, er = $('#pr-err');
+      if (!/^\d{4}$/.test(pin)) { er.textContent = '새 PIN은 숫자 4자리로 넣어 주세요.'; return; }
+      if (!m || !pw) { er.textContent = '이메일과 비밀번호를 넣어 주세요.'; return; }
+      er.textContent = '확인하는 중…';
+      try { await CLOUD.verifyEmail(m, pw); } catch (e) { er.textContent = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-login-credentials'].includes(e?.code) ? '이메일이나 비밀번호가 맞지 않아요.' : authErr(e); return; }
+      S.admin = pin; adminOK = true; save(); d.remove(); toast('새 관리자 PIN을 저장했어요'); go('admin');
+    };
+  });
+}
+function openAdmin() { if (adminOK) return go('admin'); sheet(`<div class="stack"><h2>관리자 PIN</h2><input type="password" id="apin" inputmode="numeric" maxlength="4" autocomplete="off"><p id="aerr" class="small" style="color:var(--tom)"></p><div class="row"><button class="btn" id="ago">열기</button><button class="btn alt" data-close>취소</button></div><button class="btn alt" data-act="pinreset" style="align-self:flex-start">PIN을 잊었어요</button></div>`, d => { const tryIt = () => { if ($('#apin').value === S.admin) { adminOK = true; d.remove(); go('admin'); } else $('#aerr').textContent = 'PIN이 맞지 않아요.'; }; $('#ago').onclick = tryIt; $('#apin').onkeydown = e => { if (e.key === 'Enter') tryIt(); }; setTimeout(() => $('#apin').focus(), 50); }); }
 function thinkAdmin(rows) {
   const z = { sn: 0, sc: 0, on: 0, oc: 0, en: 0, ec: 0, pn: 0, pc: 0, tn: 0 }; rows.forEach(([, d]) => { const h = d.th || {}; for (const k in z) z[k] += h[k] || 0; });
   const pct = (c, n) => n ? `${Math.round(c / n * 100)}% (${c}/${n})` : '-';
@@ -990,6 +1008,7 @@ document.addEventListener('click', e => {
     case 'bkcopy': navigator.clipboard?.writeText($('#bk').value).then(() => toast('복사했어요'), () => { $('#bk').select(); toast('코드를 길게 눌러 복사해 주세요'); }); return;
     case 'bksend': return copyBackup();
     case 'cloudmail': return cloudMail();
+    case 'pinreset': return pinReset();
     case 'cloudsheet': return sheet(`<div class="stack"><h2>동기화 계정으로 불러오기</h2>${loginForm()}<button class="btn alt" data-close>닫기</button></div>`);
     case 'cloudout': return sheet('<div class="stack"><h2>로그아웃할까요?</h2><p>이 기기 기록은 그대로 남지만, 다른 기기와 더 이상 맞춰지지 않아요.</p><div class="row"><button class="btn" id="coyes">로그아웃</button><button class="btn alt" data-close>취소</button></div></div>', d => { $('#coyes').onclick = () => { flush(); CLOUD.signOut(); d.remove(); toast('로그아웃했어요'); }; });
     case 'cloudsync': toast('동기화하는 중이에요'); dirty = true; return flush().then(() => pull(true)).then(() => toast(cloudMsg || '동기화했어요'));

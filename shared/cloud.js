@@ -37,6 +37,8 @@ window.CLOUD = {
       catch (e2) { if (e2.code === 'auth/email-already-in-use') { const w = new Error('wrong password'); w.code = 'auth/wrong-password'; throw w; } throw e2; }
     }
   },
+  // sign in to an EXISTING account only (never creates one): used to prove the parent before resetting the PIN
+  verifyEmail: (email, pw) => signInWithEmailAndPassword(auth, email, pw),
   signOut: () => signOut(auth),
   async load(app) {
     const r = await tfetch(url(app), { headers: await head(), cache: 'no-store' });
